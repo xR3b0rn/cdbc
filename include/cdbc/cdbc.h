@@ -1,0 +1,148 @@
+
+#pragma once
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define CDBC_MAX_IDENT_LEN 64
+#define CDBC_MAX_UNIT_LEN 64
+
+enum cdbc_token_type {
+  cdbc_EOI,
+  cdbc_TAB,
+  cdbc_INTEGER,
+  cdbc_DECIMAL,
+  cdbc_IDENT,
+  cdbc_COLON,
+  cdbc_COMMA,
+  cdbc_QUOTED_STR,
+
+  cdbc_SIGTYPE_VALTYPE_,
+  cdbc_BA_DEF_DEF_REL_,
+  cdbc_BA_DEF_SGTYPE_,
+  cdbc_SIG_TYPE_REF_,
+  cdbc_ENVVAR_DATA_,
+  cdbc_SIG_VALTYPE_,
+  cdbc_SG_MUL_VAL_,
+  cdbc_BA_DEF_DEF_,
+  cdbc_ENVVAR_DTA_,
+  cdbc_BA_DEF_REL_,
+  cdbc_SGTYPE_VAL_,
+  cdbc_VAL_TABLE_,
+  cdbc_BA_SGTYPE_,
+  cdbc_SIG_GROUP_,
+  cdbc_BU_SG_REL_,
+  cdbc_BU_EV_REL_,
+  cdbc_BU_BO_REL_,
+  cdbc_BO_TX_BU_,
+  cdbc_NS_DESC_,
+  cdbc_CAT_DEF_,
+  cdbc_EV_DATA_,
+  cdbc_BA_REL_,
+  cdbc_SGTYPE_,
+  cdbc_BA_DEF_,
+  cdbc_FILTER,
+  cdbc_DEF_,
+  cdbc_VAL_,
+  cdbc_CAT_,
+  cdbc_BA_,
+  cdbc_BO_,
+  cdbc_CM_,
+  cdbc_SG_,
+  cdbc_BS_,
+  cdbc_VERSION,
+  cdbc_NS_,
+};
+
+struct cdbc_result {
+  size_t line, col;
+  const char *msg;
+};
+
+struct cdbc_version {
+  const char *version;
+};
+
+enum {
+  cdbc_new_symbol_CM_ = 1,
+  cdbc_new_symbol_BA_DEF_ = 1 << 1,
+  cdbc_new_symbol_BA_ = 1 << 2,
+  cdbc_new_symbol_VAL_ = 1 << 3,
+  cdbc_new_symbol_CAT_DEF_ = 1 << 4,
+  cdbc_new_symbol_CAT_ = 1 << 5,
+  cdbc_new_symbol_FILTER = 1 << 6,
+  cdbc_new_symbol_BA_DEF_DEF_ = 1 << 7,
+  cdbc_new_symbol_EV_DATA_ = 1 << 8,
+  cdbc_new_symbol_ENVVAR_DATA_ = 1 << 9,
+  cdbc_new_symbol_SGTYPE_ = 1 << 10,
+  cdbc_new_symbol_SGTYPE_VAL_ = 1 << 11,
+  cdbc_new_symbol_BA_DEF_SGTYPE_ = 1 << 12,
+  cdbc_new_symbol_BA_SGTYPE_ = 1 << 13,
+  cdbc_new_symbol_SIG_TYPE_REF_ = 1 << 14,
+  cdbc_new_symbol_VAL_TABLE_ = 1 << 15,
+  cdbc_new_symbol_SIG_GROUP_ = 1 << 16,
+  cdbc_new_symbol_SIG_VALTYPE_ = 1 << 17,
+  cdbc_new_symbol_SIGTYPE_VALTYPE_ = 1 << 18,
+  cdbc_new_symbol_BO_TX_BU_ = 1 << 19,
+  cdbc_new_symbol_BA_DEF_REL_ = 1 << 20,
+  cdbc_new_symbol_BA_REL_ = 1 << 21,
+  cdbc_new_symbol_BA_DEF_DEF_REL_ = 1 << 22,
+  cdbc_new_symbol_BU_SG_REL_ = 1 << 23,
+  cdbc_new_symbol_BU_EV_REL_ = 1 << 24,
+  cdbc_new_symbol_BU_BO_REL_ = 1 << 25,
+  cdbc_new_symbol_SG_MUL_VAL_ = 1 << 26,
+};
+
+struct cdbc_new_symbols {
+  int32_t ns;
+};
+struct cdbc_bit_timing {
+  int valid;
+  size_t baudrate;
+  size_t btr1;
+  size_t btr2;
+};
+enum cdbc_byte_order {
+  cdbc_ByteOrder_LittleEndian,
+  cdbc_ByteOrder_BigEndian,
+};
+enum cdbc_value_type { cdbc_ValueType_Double };
+struct cdbc_signal {
+  char name[CDBC_MAX_IDENT_LEN];
+  char mux_indicator;
+  uint64_t mux_switch_value;
+  uint64_t start_bit;
+  uint64_t bit_size;
+  enum cdbc_byte_order byte_order;
+  enum cdbc_value_type value_type;
+  double factor;
+  double offset;
+  double minimum;
+  double maximum;
+  char unit[CDBC_MAX_UNIT_LEN];
+  char **receivers;
+};
+struct cdbc_message {
+  uint32_t id;
+  const char name[CDBC_MAX_IDENT_LEN];
+  uint8_t message_size;
+  const char transmitter[CDBC_MAX_IDENT_LEN];
+  struct cdbc_signal *signals;
+};
+struct cdbc_network {
+  struct cdbc_version version;
+  struct cdbc_new_symbols new_symbols;
+  struct cdbc_bit_timing bit_timing;
+};
+
+__declspec(dllexport) int cdbc_dbc_from_memory(char *str,
+                                               struct cdbc_network *net,
+                                               struct cdbc_result *res);
+
+#ifdef __cplusplus
+}
+#endif
