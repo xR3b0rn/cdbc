@@ -11,14 +11,17 @@ extern "C" {
 #define CDBC_MAX_IDENT_LEN 64
 #define CDBC_MAX_UNIT_LEN 64
 
+typedef void *(*cdbc_alloc_t)(size_t nbytes, void *ud);
+
 enum cdbc_token_type {
-  cdbc_EOI,
+  cdbc_EOI = 1,
   cdbc_TAB,
   cdbc_INTEGER,
   cdbc_DECIMAL,
   cdbc_IDENT,
   cdbc_COLON,
   cdbc_COMMA,
+  cdbc_SEMICOLON,
   cdbc_QUOTED_STR,
 
   cdbc_SIGTYPE_VALTYPE_,
@@ -56,15 +59,12 @@ enum cdbc_token_type {
   cdbc_BS_,
   cdbc_VERSION,
   cdbc_NS_,
+  cdbc_BU_,
 };
 
 struct cdbc_result {
   size_t line, col;
   const char *msg;
-};
-
-struct cdbc_version {
-  const char *version;
 };
 
 enum {
@@ -95,16 +95,23 @@ enum {
   cdbc_new_symbol_BU_EV_REL_ = 1 << 24,
   cdbc_new_symbol_BU_BO_REL_ = 1 << 25,
   cdbc_new_symbol_SG_MUL_VAL_ = 1 << 26,
+  cdbc_new_symbol_NS_DESC_ = 1 << 27,
 };
 
-struct cdbc_new_symbols {
-  int32_t ns;
-};
 struct cdbc_bit_timing {
   int valid;
   size_t baudrate;
   size_t btr1;
   size_t btr2;
+};
+struct cdbc_value_description {
+  uint64_t value;
+  char* desc;
+  struct cdbc_value_description *next;
+};
+struct cdbc_value_table {
+  char *name;
+  struct cdbc_value_description* valdescs;
 };
 enum cdbc_byte_order {
   cdbc_ByteOrder_LittleEndian,
@@ -134,9 +141,14 @@ struct cdbc_message {
   struct cdbc_signal *signals;
 };
 struct cdbc_network {
-  struct cdbc_version version;
-  struct cdbc_new_symbols new_symbols;
+  void* membase;
+  char *version;
+  int32_t new_symbols;
   struct cdbc_bit_timing bit_timing;
+  size_t nnodes;
+  char** nodes;
+  size_t nval_tables;
+  struct cdbc_value_table *val_tables;
 };
 
 __declspec(dllexport) int cdbc_dbc_from_memory(char *str,
