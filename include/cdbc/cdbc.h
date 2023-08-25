@@ -21,6 +21,16 @@ enum cdbc_token_type {
   cdbc_IDENT,
   cdbc_COLON,
   cdbc_COMMA,
+  cdbc_OR,
+  cdbc_AT,
+  cdbc_BO,
+  cdbc_BC,
+  cdbc_SBO,
+  cdbc_SBC,
+  cdbc_CBO,
+  cdbc_CBC,
+  cdbc_PLUS,
+  cdbc_MINUS,
   cdbc_SEMICOLON,
   cdbc_QUOTED_STR,
 
@@ -114,12 +124,19 @@ struct cdbc_value_table {
   struct cdbc_value_description* valdescs;
 };
 enum cdbc_byte_order {
-  cdbc_ByteOrder_LittleEndian,
-  cdbc_ByteOrder_BigEndian,
+  cdbc_BigEndian,
+  cdbc_LittleEndian,
 };
-enum cdbc_value_type { cdbc_ValueType_Double };
+enum cdbc_value_type {
+  cdbc_Unsigned,
+  cdbc_Signed,
+};
+struct cdbc_receiver {
+  char *name;
+  struct cdbc_receiver *next;
+};
 struct cdbc_signal {
-  char name[CDBC_MAX_IDENT_LEN];
+  char* name;
   char mux_indicator;
   uint64_t mux_switch_value;
   uint64_t start_bit;
@@ -130,14 +147,15 @@ struct cdbc_signal {
   double offset;
   double minimum;
   double maximum;
-  char unit[CDBC_MAX_UNIT_LEN];
-  char **receivers;
+  char* unit;
+  struct cdbc_receiver *receivers;
+  struct cdbc_signal *next;
 };
 struct cdbc_message {
   uint32_t id;
-  const char name[CDBC_MAX_IDENT_LEN];
+  char *name;
   uint8_t message_size;
-  const char transmitter[CDBC_MAX_IDENT_LEN];
+  char *transmitter;
   struct cdbc_signal *signals;
 };
 struct cdbc_network {
@@ -149,6 +167,8 @@ struct cdbc_network {
   char** nodes;
   size_t nval_tables;
   struct cdbc_value_table *val_tables;
+  size_t nmsgs;
+  struct cdbc_message *msgs;
 };
 
 __declspec(dllexport) int cdbc_dbc_from_memory(char *str,
