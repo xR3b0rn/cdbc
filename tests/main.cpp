@@ -36,7 +36,7 @@ TEST_CASE("VERSION", "[VERSION]") {
 
 TEST_CASE("NS_", "[NS_]") {
   cdbc_result res;
-  cdbc_network net{ 0 };
+  cdbc_network net{0};
   SECTION("1") {
     char dbc[] = "VERSION \"\"\nNS_:\r\n\tCM_";
     REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == cdbc_BS_);
@@ -51,37 +51,36 @@ TEST_CASE("NS_", "[NS_]") {
     free(net.membase);
   }
   SECTION("3") {
-    char dbc[] =
-      "VERSION \"\"\n"
-      "NS_:\n"
-      " NS_DESC_\n"
-      " CM_\n"
-      " BA_DEF_\n"
-      " BA_\n"
-      " VAL_\n"
-      " CAT_DEF_\n"
-      " CAT_\n"
-      " FILTER\n"
-      " BA_DEF_DEF_\n"
-      " EV_DATA_\n"
-      " ENVVAR_DATA_\n"
-      " SGTYPE_\n"
-      " SGTYPE_VAL_\n"
-      " BA_DEF_SGTYPE_\n"
-      " BA_SGTYPE_\n"
-      " SIG_TYPE_REF_\n"
-      " VAL_TABLE_\n"
-      " SIG_GROUP_\n"
-      " SIG_VALTYPE_\n"
-      " SIGTYPE_VALTYPE_\n"
-      " BO_TX_BU_\n"
-      " BA_DEF_REL_\n"
-      " BA_REL_\n"
-      " BA_DEF_DEF_REL_\n"
-      " BU_SG_REL_\n"
-      " BU_EV_REL_\n"
-      " BU_BO_REL_\n"
-      " SG_MUL_VAL_\n" ;
+    char dbc[] = "VERSION \"\"\n"
+                 "NS_:\n"
+                 " NS_DESC_\n"
+                 " CM_\n"
+                 " BA_DEF_\n"
+                 " BA_\n"
+                 " VAL_\n"
+                 " CAT_DEF_\n"
+                 " CAT_\n"
+                 " FILTER\n"
+                 " BA_DEF_DEF_\n"
+                 " EV_DATA_\n"
+                 " ENVVAR_DATA_\n"
+                 " SGTYPE_\n"
+                 " SGTYPE_VAL_\n"
+                 " BA_DEF_SGTYPE_\n"
+                 " BA_SGTYPE_\n"
+                 " SIG_TYPE_REF_\n"
+                 " VAL_TABLE_\n"
+                 " SIG_GROUP_\n"
+                 " SIG_VALTYPE_\n"
+                 " SIGTYPE_VALTYPE_\n"
+                 " BO_TX_BU_\n"
+                 " BA_DEF_REL_\n"
+                 " BA_REL_\n"
+                 " BA_DEF_DEF_REL_\n"
+                 " BU_SG_REL_\n"
+                 " BU_EV_REL_\n"
+                 " BU_BO_REL_\n"
+                 " SG_MUL_VAL_\n";
     REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == cdbc_BS_);
     REQUIRE(net.new_symbols & cdbc_new_symbol_CM_);
     REQUIRE(net.new_symbols & cdbc_new_symbol_BA_DEF_);
@@ -114,9 +113,49 @@ TEST_CASE("NS_", "[NS_]") {
   }
 }
 
+TEST_CASE("Error", "[Error]") {
+  cdbc_result res;
+  cdbc_network net{0};
+  SECTION("expect BS_") {
+    char dbc[] = "VERSION \"\"\nNS_:\nBU_: asdf";
+    REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == cdbc_BS_);
+    REQUIRE(res.lineno == 2);
+    REQUIRE(res.colno == 0);
+    free(net.membase);
+  }
+  SECTION("expect QUOTED_STR") {
+    char dbc[] = "VERSION BS_ \"\"\nNS_:\nBU_: asdf";
+    REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == cdbc_QUOTED_STR);
+    REQUIRE(res.lineno == 0);
+    REQUIRE(res.colno == 8);
+    free(net.membase);
+  }
+  SECTION("unexpected BS_") {
+    char dbc[] = "VERSION \"\"\nNS_:\nBS_:\nBU_:\nBS_";
+    REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == -cdbc_BS_);
+    REQUIRE(res.lineno == 4);
+    REQUIRE(res.colno == 0);
+    free(net.membase);
+  }
+}
+
+TEST_CASE("errorstr", "[errorstr]") {
+  cdbc_result res;
+  cdbc_network net{0};
+  SECTION("1") {
+    char dbc[] = "";
+    REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == cdbc_VERSION);
+    REQUIRE(res.lineno == 0);
+    REQUIRE(res.colno == 0);
+    const char *err = cdbc_strerror(cdbc_VERSION);
+    REQUIRE(strcmp(err, "expected VERSION") == 0);
+    free(net.membase);
+  }
+}
+
 TEST_CASE("BU_", "[BU_]") {
   cdbc_result res;
-  cdbc_network net{ 0 };
+  cdbc_network net{0};
   SECTION("1") {
     char dbc[] = "VERSION \"\"\nNS_:\nBS_:\nBU_: asdf";
     REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == 0);
@@ -127,7 +166,7 @@ TEST_CASE("BU_", "[BU_]") {
 
 TEST_CASE("VAL_TABLE_", "[VAL_TABLE_]") {
   cdbc_result res;
-  cdbc_network net{ 0 };
+  cdbc_network net{0};
   SECTION("1") {
     char dbc[] = "VERSION \"\"\nNS_:\nBS_:\nBU_:\nVAL_TABLE_ val_table_name;";
     REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == 0);
@@ -137,7 +176,8 @@ TEST_CASE("VAL_TABLE_", "[VAL_TABLE_]") {
     free(net.membase);
   }
   SECTION("2") {
-    char dbc[] = "VERSION \"\"\nNS_:\nBS_:\nBU_:\nVAL_TABLE_ val_table_name 40 \"meaning\";";
+    char dbc[] = "VERSION \"\"\nNS_:\nBS_:\nBU_:\nVAL_TABLE_ val_table_name 40 "
+                 "\"meaning\";";
     REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == 0);
     REQUIRE(net.nval_tables == 1);
     REQUIRE(strcmp(net.val_tables[0].name, "val_table_name") == 0);
@@ -147,7 +187,8 @@ TEST_CASE("VAL_TABLE_", "[VAL_TABLE_]") {
     free(net.membase);
   }
   SECTION("3") {
-    char dbc[] = "VERSION \"\"\nNS_:\nBS_:\nBU_:\nVAL_TABLE_ val_table_name 40 \"meaning\" 41 \"second meaning\";";
+    char dbc[] = "VERSION \"\"\nNS_:\nBS_:\nBU_:\nVAL_TABLE_ val_table_name 40 "
+                 "\"meaning\" 41 \"second meaning\";";
     REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == 0);
     REQUIRE(net.nval_tables == 1);
     REQUIRE(strcmp(net.val_tables[0].name, "val_table_name") == 0);
@@ -155,7 +196,8 @@ TEST_CASE("VAL_TABLE_", "[VAL_TABLE_]") {
     REQUIRE(strcmp(net.val_tables[0].valdescs[0].desc, "meaning") == 0);
     REQUIRE(net.val_tables[0].valdescs->next != NULL);
     REQUIRE(net.val_tables[0].valdescs->next->value == 41);
-    REQUIRE(strcmp(net.val_tables[0].valdescs->next->desc, "second meaning") == 0);
+    REQUIRE(strcmp(net.val_tables[0].valdescs->next->desc, "second meaning") ==
+            0);
     REQUIRE(net.val_tables[0].valdescs->next->next == NULL);
     free(net.membase);
   }
@@ -163,36 +205,34 @@ TEST_CASE("VAL_TABLE_", "[VAL_TABLE_]") {
 
 TEST_CASE("BO_ and SG_", "[BO_ and SG_]") {
   cdbc_result res;
-  cdbc_network net{ 0 };
+  cdbc_network net{0};
   SECTION("1") {
-    char dbc[] =
-      "VERSION \"\"\nNS_:\nBS_:\nBU_:\n"
-      "BO_ 1234 asdf : 8 trans\n";
+    char dbc[] = "VERSION \"\"\nNS_:\nBS_:\nBU_:\n"
+                 "BO_ 1234 asdf : 8 trans\n";
     REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == 0);
     REQUIRE(net.nmsgs == 1);
     REQUIRE(net.msgs[0].id == 1234);
     REQUIRE(strcmp(net.msgs[0].name, "asdf") == 0);
     REQUIRE(net.msgs[0].message_size == 8);
-    REQUIRE(strcmp(net.msgs[0].transmitter, "trans") == 0);
+    REQUIRE(strcmp(net.msgs[0].transmitter->name, "trans") == 0);
     REQUIRE(net.msgs[0].signals == NULL);
     free(net.membase);
   }
   SECTION("2") {
-    char dbc[] =
-      "VERSION \"\"\nNS_:\nBS_:\nBU_:\n"
-      "BO_ 1234 asdf : 8 trans\n"
-      " SG_ sig0:5|10@1-(1,0)[-1|1]\"m/s\"a,b,c,d"
-      " SG_ sig1 M : 5|10@1+ (1,0) [-1|1] \"m/s\" a, b, c,d"
-      " SG_ sig2 m4:5|10@0-(1,0)[-1|1]\"m/s\"a, b, c,d";
+    char dbc[] = "VERSION \"\"\nNS_:\nBS_:\nBU_:\n"
+                 "BO_ 1234 asdf : 8 trans\n"
+                 " SG_ sig0:5|10@1-(1,0)[-1|1]\"m/s\"a,b,c,d"
+                 " SG_ sig1 M : 5|10@1+ (1,0) [-1|1] \"m/s\" a, b, c,d"
+                 " SG_ sig2 m4:5|10@0-(1,0)[-1|1]\"m/s\"a, b, c,d";
     REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == 0);
     REQUIRE(net.nmsgs == 1);
     REQUIRE(net.msgs[0].signals != NULL);
     REQUIRE(net.msgs[0].signals->next != NULL);
     REQUIRE(net.msgs[0].signals->next->next != NULL);
     REQUIRE(net.msgs[0].signals->next->next->next == NULL);
-    cdbc_signal* sig0 = net.msgs[0].signals;
-    cdbc_signal* sig1 = sig0->next;
-    cdbc_signal* sig2 = sig1->next;
+    cdbc_signal *sig0 = net.msgs[0].signals;
+    cdbc_signal *sig1 = sig0->next;
+    cdbc_signal *sig2 = sig1->next;
     REQUIRE(strcmp(sig0->name, "sig0") == 0);
     REQUIRE(sig0->mux_indicator == '\0');
     REQUIRE(sig0->start_bit == 5);
@@ -208,10 +248,10 @@ TEST_CASE("BO_ and SG_", "[BO_ and SG_]") {
     REQUIRE(sig0->receivers->next != NULL);
     REQUIRE(sig0->receivers->next->next != NULL);
     REQUIRE(sig0->receivers->next->next->next != NULL);
-    cdbc_receiver *recv0 = sig0->receivers;
-    cdbc_receiver *recv1 = recv0->next;
-    cdbc_receiver *recv2 = recv1->next;
-    cdbc_receiver *recv3 = recv2->next;
+    cdbc_node *recv0 = sig0->receivers;
+    cdbc_node *recv1 = recv0->next;
+    cdbc_node *recv2 = recv1->next;
+    cdbc_node *recv3 = recv2->next;
     REQUIRE(strcmp(recv0->name, "a") == 0);
     REQUIRE(strcmp(recv1->name, "b") == 0);
     REQUIRE(strcmp(recv2->name, "c") == 0);
@@ -224,23 +264,45 @@ TEST_CASE("BO_ and SG_", "[BO_ and SG_]") {
     free(net.membase);
   }
   SECTION("3") {
-    char dbc[] =
-      "VERSION \"\"\nNS_:\nBS_:\nBU_:\n"
-      "BO_ 1234 asdf1 : 8 trans\n"
-      "BO_ 4321 asdf2 : 8 trans\n";
+    char dbc[] = "VERSION \"\"\nNS_:\nBS_:\nBU_:\n"
+                 "BO_ 1234 asdf1 : 8 trans\n"
+                 "BO_ 4321 asdf2 : 8 trans\n";
     REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == 0);
     REQUIRE(net.nmsgs == 2);
     REQUIRE(net.msgs[0].id == 1234);
     REQUIRE(strcmp(net.msgs[0].name, "asdf1") == 0);
     REQUIRE(net.msgs[0].message_size == 8);
-    REQUIRE(strcmp(net.msgs[0].transmitter, "trans") == 0);
+    REQUIRE(strcmp(net.msgs[0].transmitter->name, "trans") == 0);
     REQUIRE(net.msgs[0].signals == NULL);
     REQUIRE(net.msgs[1].id == 4321);
     REQUIRE(strcmp(net.msgs[1].name, "asdf2") == 0);
     REQUIRE(net.msgs[1].message_size == 8);
-    REQUIRE(strcmp(net.msgs[1].transmitter, "trans") == 0);
+    REQUIRE(strcmp(net.msgs[1].transmitter->name, "trans") == 0);
     REQUIRE(net.msgs[1].signals == NULL);
     free(net.membase);
   }
 }
 
+TEST_CASE("BO_TX_BU_", "[BO_TX_BU_]") {
+  cdbc_result res;
+  cdbc_network net{0};
+  SECTION("1") {
+    char dbc[] = "VERSION \"\"\nNS_:\nBS_:\nBU_:\n"
+                 "BO_TX_BU_ 1234 : a b c d;\n";
+    REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == 0);
+    REQUIRE(net.nmsgs == 0);
+    REQUIRE(net.nmsg_trans == 1);
+    REQUIRE(net.msg_trans != NULL);
+    REQUIRE(net.msg_trans->message_id == 1234);
+    REQUIRE(net.msg_trans->transmitters != NULL);
+    REQUIRE(net.msg_trans->transmitters->next != NULL);
+    REQUIRE(net.msg_trans->transmitters->next->next != NULL);
+    REQUIRE(net.msg_trans->transmitters->next->next->next != NULL);
+    REQUIRE(net.msg_trans->transmitters->next->next->next->next == NULL);
+    REQUIRE(strcmp(net.msg_trans->transmitters->name, "a") == 0);
+    REQUIRE(strcmp(net.msg_trans->transmitters->next->name, "b") == 0);
+    REQUIRE(strcmp(net.msg_trans->transmitters->next->next->name, "c") == 0);
+    REQUIRE(strcmp(net.msg_trans->transmitters->next->next->next->name, "d") == 0);
+    free(net.membase);
+  }
+}

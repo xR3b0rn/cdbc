@@ -70,11 +70,11 @@ enum cdbc_token_type {
   cdbc_VERSION,
   cdbc_NS_,
   cdbc_BU_,
+  cdbc_EV_,
 };
 
 struct cdbc_result {
-  size_t line, col;
-  const char *msg;
+  size_t lineno, colno;
 };
 
 enum {
@@ -116,12 +116,12 @@ struct cdbc_bit_timing {
 };
 struct cdbc_value_description {
   uint64_t value;
-  char* desc;
+  char *desc;
   struct cdbc_value_description *next;
 };
 struct cdbc_value_table {
   char *name;
-  struct cdbc_value_description* valdescs;
+  struct cdbc_value_description *valdescs;
 };
 enum cdbc_byte_order {
   cdbc_BigEndian,
@@ -131,12 +131,12 @@ enum cdbc_value_type {
   cdbc_Unsigned,
   cdbc_Signed,
 };
-struct cdbc_receiver {
+struct cdbc_node {
   char *name;
-  struct cdbc_receiver *next;
+  struct cdbc_node *next;
 };
 struct cdbc_signal {
-  char* name;
+  char *name;
   char mux_indicator;
   uint64_t mux_switch_value;
   uint64_t start_bit;
@@ -147,33 +147,60 @@ struct cdbc_signal {
   double offset;
   double minimum;
   double maximum;
-  char* unit;
-  struct cdbc_receiver *receivers;
+  char *unit;
+  struct cdbc_node *receivers;
   struct cdbc_signal *next;
 };
 struct cdbc_message {
   uint32_t id;
   char *name;
   uint8_t message_size;
-  char *transmitter;
+  struct cdbc_node *transmitter;
   struct cdbc_signal *signals;
 };
+struct cdbc_message_transmitter {
+  uint32_t message_id;
+  struct cdbc_node *transmitters;
+};
+enum cdbc_env_var_type {
+  cdbc_env_var_type_integer,
+  cdbc_env_var_type_float,
+  cdbc_env_var_type_string,
+};
+struct cdbc_environment_variable {
+  char *name;
+  enum cdbc_env_var_type type;
+  double min;
+  double max;
+  char *unit;
+  double init;
+  uint32_t id;
+  enum cdbc_env_var_access_type access_type;
+  struct cdbc_node *access_node;
+};
+
 struct cdbc_network {
-  void* membase;
+  void *membase;
   char *version;
   int32_t new_symbols;
   struct cdbc_bit_timing bit_timing;
   size_t nnodes;
-  char** nodes;
+  char **nodes;
   size_t nval_tables;
   struct cdbc_value_table *val_tables;
   size_t nmsgs;
   struct cdbc_message *msgs;
+  size_t nmsg_trans;
+  struct cdbc_message_transmitter *msg_trans;
 };
 
+__declspec(dllexport) int cdbc_dbc_from_memory_byte_count(
+    char *str, struct cdbc_network *net, struct cdbc_result *res,
+    size_t *byte_count);
 __declspec(dllexport) int cdbc_dbc_from_memory(char *str,
                                                struct cdbc_network *net,
                                                struct cdbc_result *res);
+__declspec(dllexport) const char *cdbc_strerror(int code);
 
 #ifdef __cplusplus
 }

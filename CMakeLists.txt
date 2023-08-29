@@ -8,7 +8,7 @@ include_directories("include")
 option(BUILD_TESTS ON)
 
 add_library(${PROJECT_NAME} SHARED "")
-target_sources(${PROJECT_NAME} PRIVATE include/cdbc/cdbc.h src/cdbc.c)
+target_sources(${PROJECT_NAME} PRIVATE include/cdbc/cdbc.h src/cdbc_error.c src/cdbc_parse.c src/cdbc_count.c)
 set_target_properties(${PROJECT_NAME} PROPERTIES PUBLIC_HEADER include/cdbc/cdbc.h)
 
 if(${BUILD_TESTS})
