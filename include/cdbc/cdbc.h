@@ -42,7 +42,6 @@ enum cdbc_token_type {
   cdbc_SIG_VALTYPE_,
   cdbc_SG_MUL_VAL_,
   cdbc_BA_DEF_DEF_,
-  cdbc_ENVVAR_DTA_,
   cdbc_BA_DEF_REL_,
   cdbc_SGTYPE_VAL_,
   cdbc_VAL_TABLE_,
@@ -71,6 +70,8 @@ enum cdbc_token_type {
   cdbc_NS_,
   cdbc_BU_,
   cdbc_EV_,
+
+  cdbc_DUMMY_NODE, // Pseudo token for error handling only
 };
 
 struct cdbc_result {
@@ -167,16 +168,31 @@ enum cdbc_env_var_type {
   cdbc_env_var_type_float,
   cdbc_env_var_type_string,
 };
+enum cdbc_env_var_access_type {
+  cdbc_env_var_access_type_DUMMY_NODE_VECTOR0,
+  cdbc_env_var_access_type_DUMMY_NODE_VECTOR1,
+  cdbc_env_var_access_type_DUMMY_NODE_VECTOR2,
+  cdbc_env_var_access_type_DUMMY_NODE_VECTOR3,
+  cdbc_env_var_access_type_DUMMY_NODE_VECTOR8000,
+  cdbc_env_var_access_type_DUMMY_NODE_VECTOR8001,
+  cdbc_env_var_access_type_DUMMY_NODE_VECTOR8002,
+  cdbc_env_var_access_type_DUMMY_NODE_VECTOR8003,
+};
 struct cdbc_environment_variable {
   char *name;
   enum cdbc_env_var_type type;
-  double min;
-  double max;
+  double minimum;
+  double maximum;
   char *unit;
-  double init;
+  double init_val;
   uint32_t id;
   enum cdbc_env_var_access_type access_type;
   struct cdbc_node *access_node;
+};
+
+struct cdbc_environment_variable_data {
+  char *name;
+  uint64_t size;
 };
 
 struct cdbc_network {
@@ -192,6 +208,10 @@ struct cdbc_network {
   struct cdbc_message *msgs;
   size_t nmsg_trans;
   struct cdbc_message_transmitter *msg_trans;
+  size_t nenv_vars;
+  struct cdbc_environment_variable *env_vars;
+  size_t nenv_vars_data;
+  struct cdbc_environment_variable_data *env_vars_data;
 };
 
 __declspec(dllexport) int cdbc_dbc_from_memory_byte_count(

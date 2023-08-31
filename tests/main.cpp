@@ -302,7 +302,55 @@ TEST_CASE("BO_TX_BU_", "[BO_TX_BU_]") {
     REQUIRE(strcmp(net.msg_trans->transmitters->name, "a") == 0);
     REQUIRE(strcmp(net.msg_trans->transmitters->next->name, "b") == 0);
     REQUIRE(strcmp(net.msg_trans->transmitters->next->next->name, "c") == 0);
-    REQUIRE(strcmp(net.msg_trans->transmitters->next->next->next->name, "d") == 0);
+    REQUIRE(strcmp(net.msg_trans->transmitters->next->next->next->name, "d") ==
+            0);
+    free(net.membase);
+  }
+}
+
+TEST_CASE("EV_", "[EV_]") {
+  cdbc_result res;
+  cdbc_network net{0};
+  SECTION("1") {
+    char dbc[] = "VERSION \"\"\nNS_:\nBS_:\nBU_:\n"
+                 "EV_ evname : 1 [5|10] \"m/s\" 8.8 1234 DUMMY_NODE_VECTOR8001 "
+                 "a, b, c, d;\n";
+    REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == 0);
+    REQUIRE(net.nenv_vars == 1);
+    REQUIRE(net.env_vars != NULL);
+    REQUIRE(strcmp("evname", net.env_vars->name) == 0);
+    REQUIRE(net.env_vars->type == cdbc_env_var_type_float);
+    REQUIRE(net.env_vars->minimum == 5.);
+    REQUIRE(net.env_vars->maximum == 10.);
+    REQUIRE(strcmp("m/s", net.env_vars->unit) == 0);
+    REQUIRE(net.env_vars->init_val == 8.8);
+    REQUIRE(net.env_vars->id == 1234);
+    REQUIRE(net.env_vars->access_type == cdbc_env_var_access_type_DUMMY_NODE_VECTOR8001);
+    REQUIRE(net.env_vars->access_node != NULL);
+    REQUIRE(net.env_vars->access_node->next != NULL);
+    REQUIRE(net.env_vars->access_node->next->next != NULL);
+    REQUIRE(net.env_vars->access_node->next->next->next != NULL);
+    REQUIRE(net.env_vars->access_node->next->next->next->next == NULL);
+    REQUIRE(strcmp(net.env_vars->access_node->name, "a") == 0);
+    REQUIRE(strcmp(net.env_vars->access_node->next->name, "b") == 0);
+    REQUIRE(strcmp(net.env_vars->access_node->next->next->name, "c") == 0);
+    REQUIRE(strcmp(net.env_vars->access_node->next->next->next->name, "d") ==
+            0);
+    free(net.membase);
+  }
+}
+
+TEST_CASE("ENVVAR_DATA_", "[ENVVAR_DATA_]") {
+  cdbc_result res;
+  cdbc_network net{0};
+  SECTION("1") {
+    char dbc[] = "VERSION \"\"\nNS_:\nBS_:\nBU_:\n"
+                 "ENVVAR_DATA_ evname : 1234;\n";
+    REQUIRE(cdbc_dbc_from_memory(dbc, &net, &res) == 0);
+    REQUIRE(net.nenv_vars_data == 1);
+    REQUIRE(net.env_vars_data != NULL);
+    REQUIRE(strcmp(net.env_vars_data->name, "evname") == 0);
+    REQUIRE(net.env_vars_data->size == 1234);
     free(net.membase);
   }
 }
