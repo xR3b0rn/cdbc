@@ -1,4 +1,3 @@
-
 #pragma once
 
 #ifdef __cplusplus
@@ -7,19 +6,6 @@ extern "C" {
 
 #include <stddef.h>
 #include <stdint.h>
-
-#define CDBC_MAX_IDENT_LEN 64
-#define CDBC_MAX_UNIT_LEN 64
-#define CDBC_MAX_UNIT_STR_LEN 64
-#define CDBC_MAX_VERSION_STR_LEN 64
-#define CDBC_MAX_SIGNALS_LEN 64
-#define CDBC_MAX_BU_NODES_LEN 64
-#define CDBC_MAX_VALUE_DESCRIPTIONS_LEN 64
-#define CDBC_MAX_SIGNAL_RECEIVERS_LEN 16
-#define CDBC_MAX_MSG_TRANSMITTERS_LEN 16
-#define CDBC_MAX_ENV_VAR_ACCESS_NODES_LEN 16
-#define CDBC_MAX_VALUE_DESCRIPTION_STR_LEN 128
-#define CDBC_MAX_COMMENT_STR_LEN 256
 
 typedef void *(*cdbc_alloc_t)(size_t nbytes, void *ud);
 
@@ -86,6 +72,9 @@ enum cdbc_token_type {
 
   cdbc_TOO_MANY_SIGNALS,
   cdbc_TOO_MANY_MSG_TRANSMITTERS,
+  cdbc_TOO_MANY_SIG_RECEIVERS,
+  cdbc_TOO_MANY_ENV_VAR_ACCESS_NODES,
+  cdbc_TOO_MANY_ATTRIBUTE_DEFINITION_ENUMS,
 };
 
 enum {
@@ -127,13 +116,12 @@ struct cdbc_bit_timing {
 };
 struct cdbc_value_description {
   uint64_t value;
-  char desc[CDBC_MAX_VALUE_DESCRIPTION_STR_LEN + 1];
-  ;
+  char *desc;
+  struct cdbc_value_description *next;
 };
 struct cdbc_value_table {
-  char name[CDBC_MAX_IDENT_LEN + 1];
-  size_t num_valdescs;
-  struct cdbc_value_description valdescs[CDBC_MAX_VALUE_DESCRIPTIONS_LEN];
+  char *name;
+  struct cdbc_value_description *valdescs;
   struct cdbc_value_table *next;
 };
 enum cdbc_byte_order {
@@ -146,11 +134,16 @@ enum cdbc_value_type {
 };
 
 struct cdbc_node {
-  char name[CDBC_MAX_IDENT_LEN + 1];
+  char *name;
+};
+
+struct cdbc_nodes {
+  struct cdbc_node node;
+  struct cdbc_nodes *next;
 };
 
 struct cdbc_signal {
-  char name[CDBC_MAX_IDENT_LEN + 1];
+  char *name;
   char mux_indicator;
   uint64_t mux_switch_value;
   uint64_t start_bit;
@@ -161,25 +154,23 @@ struct cdbc_signal {
   double offset;
   double minimum;
   double maximum;
-  char unit[CDBC_MAX_UNIT_STR_LEN + 1];
-  size_t num_receivers;
-  struct cdbc_node receivers[CDBC_MAX_SIGNAL_RECEIVERS_LEN];
+  char *unit;
+  struct cdbc_nodes *receivers;
+  struct cdbc_signal *next;
 };
 
 struct cdbc_message {
   uint32_t id;
-  char name[CDBC_MAX_IDENT_LEN + 1];
+  char *name;
   uint8_t message_size;
   struct cdbc_node transmitter;
-  size_t num_signals;
-  struct cdbc_signal signals[CDBC_MAX_SIGNALS_LEN];
+  struct cdbc_signal *sigs;
   struct cdbc_message *next;
 };
 
 struct cdbc_message_transmitter {
   uint32_t message_id;
-  size_t num_transmitters;
-  struct cdbc_node transmitters[CDBC_MAX_MSG_TRANSMITTERS_LEN];
+  struct cdbc_nodes *transmitters;
   struct cdbc_message_transmitter *next;
 };
 
@@ -201,27 +192,26 @@ enum cdbc_env_var_access_type {
 };
 
 struct cdbc_environment_variable {
-  char name[CDBC_MAX_IDENT_LEN + 1];
+  char *name;
   enum cdbc_env_var_type type;
   double minimum;
   double maximum;
-  char unit[CDBC_MAX_UNIT_LEN + 1];
+  char *unit;
   double init_val;
   uint32_t id;
   enum cdbc_env_var_access_type access_type;
-  size_t num_access_nodes;
-  struct cdbc_node access_nodes[CDBC_MAX_ENV_VAR_ACCESS_NODES_LEN];
+  struct cdbc_nodes access_nodes;
   struct cdbc_environment_variable *next;
 };
 
 struct cdbc_environment_variable_data {
-  char name[CDBC_MAX_IDENT_LEN + 1];
+  char *name;
   uint64_t size;
   struct cdbc_environment_variable_data *next;
 };
 
 struct cdbc_sgtype {
-  char name[CDBC_MAX_IDENT_LEN + 1];
+  char *name;
   uint64_t bit_size;
   enum cdbc_byte_order byte_order;
   enum cdbc_value_type value_type;
@@ -229,9 +219,9 @@ struct cdbc_sgtype {
   double offset;
   double minimum;
   double maximum;
-  char unit[CDBC_MAX_UNIT_LEN];
+  char *unit;
   double default_value;
-  char value_table_name[CDBC_MAX_IDENT_LEN];
+  char *value_table_name;
   struct cdbc_sgtype *next;
 };
 
@@ -247,40 +237,151 @@ struct cdbc_comment {
   enum cdbc_comment_type type;
   union {
     struct {
-      char comment[CDBC_MAX_COMMENT_STR_LEN];
+      char *comment;
     } network;
     struct {
-      char node_name[CDBC_MAX_IDENT_LEN];
-      char comment[CDBC_MAX_COMMENT_STR_LEN];
+      char *node_name;
+      char *comment;
     } node;
     struct {
       uint32_t message_id;
-      char comment[CDBC_MAX_COMMENT_STR_LEN];
+      char *comment;
     } message;
     struct {
       uint32_t message_id;
-      char signal_name[CDBC_MAX_IDENT_LEN];
-      char comment[CDBC_MAX_COMMENT_STR_LEN];
+      char *signal_name;
+      char *comment;
     } signal;
     struct {
-      char env_var_name[CDBC_MAX_IDENT_LEN];
-      char comment[CDBC_MAX_COMMENT_STR_LEN];
+      char *env_var_name;
+      char *comment;
     } env_var;
   };
   struct cdbc_comment *next;
 };
 
+enum cdbc_object_type {
+  cdbc_object_type_none,
+  cdbc_object_type_BU_,
+  cdbc_object_type_BO_,
+  cdbc_object_type_SG_,
+  cdbc_object_type_EV_,
+};
+
+enum cdbc_attribute_definition_value_type {
+  cdbc_attribute_definition_value_type_int,
+  cdbc_attribute_definition_value_type_hex,
+  cdbc_attribute_definition_value_type_float,
+  cdbc_attribute_definition_value_type_string,
+  cdbc_attribute_definition_value_type_enum,
+};
+
+struct value_type_enum {
+  char *value;
+  struct value_type_enum *next;
+};
+
+struct cdbc_value_type_variant {
+  enum cdbc_attribute_definition_value_type choice;
+  union {
+    struct {
+      int64_t minimum;
+      int64_t maximum;
+    } Int;
+    struct {
+      int64_t minimum;
+      int64_t maximum;
+    } Hex;
+    struct {
+      double minimum;
+      double maximum;
+    } Float;
+    struct value_type_enum *Enum;
+  };
+};
+
+struct cdbc_attribute_definition {
+  enum cdbc_object_type object_type;
+  char *name;
+  struct cdbc_value_type_variant value_type;
+  struct cdbc_attribute_definition *next;
+};
+
+enum cdbc_attribute_value_type {
+  cdbc_attribute_value_type_int,
+  cdbc_attribute_value_type_float,
+  cdbc_attribute_value_type_string,
+};
+
+struct cdbc_attribute_value_variant {
+  enum cdbc_attribute_value_type choice;
+  union {
+    int64_t i64;
+    double d;
+    char *str;
+  };
+};
+
+struct cdbc_attribute_default {
+  char *name;
+  struct cdbc_attribute_value_variant value;
+  struct cdbc_attribute_default *next;
+};
+
+enum cdbc_attribute_type {
+  cdbc_attribute_type_network,
+  cdbc_attribute_type_node,
+  cdbc_attribute_type_msg,
+  cdbc_attribute_type_sig,
+  cdbc_attribute_type_env_var,
+};
+
+struct cdbc_attribute_variant {
+  char *name;
+  enum cdbc_attribute_type choice;
+  union {
+    struct {
+      struct cdbc_attribute_value_variant value;
+    } network;
+    struct {
+      char *name;
+      struct cdbc_attribute_value_variant value;
+    } node;
+    struct {
+      uint32_t id;
+      struct cdbc_attribute_value_variant value;
+    } msg;
+    struct {
+      uint32_t id;
+      char *name;
+      struct cdbc_attribute_value_variant value;
+    } sig;
+    struct {
+      char *name;
+      struct cdbc_attribute_value_variant value;
+    } env_var;
+  };
+};
+
+struct cdbc_attribute_ent {
+  struct cdbc_attribute_variant attr;
+};
+
 struct cdbc_result {
+  int res;
   size_t lineno, colno;
 };
 
 struct cdbc_bu_nodes {
-  size_t num_nodes;
-  struct cdbc_node nodes[CDBC_MAX_BU_NODES_LEN];
+  struct cdbc_nodes *nodes;
+};
+
+struct cdbc_version {
+  char *version;
 };
 
 struct cdbc_network {
-  char version[CDBC_MAX_VERSION_STR_LEN + 1];
+  struct cdbc_version version;
   int32_t new_symbols;
   struct cdbc_bit_timing bit_timing;
   struct cdbc_bu_nodes bu_nodes;
@@ -291,10 +392,13 @@ struct cdbc_network {
   struct cdbc_environment_variable_data *env_vars_data;
   struct cdbc_sgtype *sgtypes;
   struct cdbc_comment *comments;
+  struct cdbc_attribute_definition *attr_definition;
+  struct cdbc_attribute_default *attr_default;
 };
 
 int cdbc_dbc_from_memory(const char *str, struct cdbc_network *net,
                          struct cdbc_result *res);
+void cdbc_dbc_free(struct cdbc_network *net);
 const char *cdbc_strerror(int code);
 
 #ifdef __cplusplus
