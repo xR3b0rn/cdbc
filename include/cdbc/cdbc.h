@@ -114,20 +114,24 @@ struct cdbc_bit_timing {
   size_t btr1;
   size_t btr2;
 };
-struct cdbc_value_description {
+
+struct cdbc_value_encoding_description {
   uint64_t value;
   char *desc;
-  struct cdbc_value_description *next;
+  struct cdbc_value_encoding_description *next;
 };
+
 struct cdbc_value_table {
   char *name;
-  struct cdbc_value_description *valdescs;
+  struct cdbc_value_encoding_description *valdescs;
   struct cdbc_value_table *next;
 };
+
 enum cdbc_byte_order {
   cdbc_BigEndian,
   cdbc_LittleEndian,
 };
+
 enum cdbc_value_type {
   cdbc_Unsigned,
   cdbc_Signed,
@@ -365,6 +369,56 @@ struct cdbc_attribute_variant {
 
 struct cdbc_attribute_ent {
   struct cdbc_attribute_variant attr;
+  struct cdbc_attribute_ent *next;
+};
+
+struct cdbc_value_description {
+  union {
+    struct {
+      uint32_t id;
+      char *name;
+      struct cdbc_value_encoding_description *desc;
+    } sig;
+    struct {
+      char *name;
+      struct cdbc_value_encoding_description *desc;
+    } env_var;
+  };
+  struct cdbc_value_description *next;
+};
+
+struct cdbc_signal_name {
+  char *name;
+  struct cdbc_signal_name *next;
+};
+
+struct cdbc_sig_group {
+  uint32_t msg_id;
+  char *name;
+  uint64_t reps;
+  struct cdbc_signal_name *signal_names;
+  struct cdbc_sig_group *next;
+};
+
+struct cdbc_sig_valtype {
+  uint32_t msg_id;
+  char *sig_name;
+  uint64_t value;
+  struct cdbc_sig_valtype *next;
+};
+
+struct cdbc_range {
+  uint32_t from;
+  uint32_t to;
+  struct cdbc_range *next;
+};
+
+struct cdbc_signal_multiplexer_value {
+  uint32_t msg_id;
+  char *sig_name;
+  char *switch_name;
+  struct cdbc_range *ranges;
+  struct cdbc_signal_multiplexer_value *next;
 };
 
 struct cdbc_result {
@@ -394,6 +448,11 @@ struct cdbc_network {
   struct cdbc_comment *comments;
   struct cdbc_attribute_definition *attr_definitions;
   struct cdbc_attribute_default *attr_defaults;
+  struct cdbc_attribute_ent *attr_ents;
+  struct cdbc_value_description *val_descs;
+  struct cdbc_sig_group *sig_groups;
+  struct cdbc_sig_valtype *sig_valtypes;
+  struct cdbc_signal_multiplexer_value *sig_mux_vals;
 };
 
 int cdbc_dbc_from_memory(const char *str, struct cdbc_network *net,
