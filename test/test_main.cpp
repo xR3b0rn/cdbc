@@ -9,19 +9,19 @@ TEST(VERSION, Misk) {
   cdbc_network net;
   {
     const char *dbc = "VERSION \"1.0.0\"\n";
-    EXPECT_EQ(cdbc_dbc_from_memory(dbc, &net, &res), cdbc_BS_);
+    EXPECT_EQ(cdbc_dbc_from_memory(dbc, &net, &res), cdbc_NS_);
     EXPECT_STREQ(net.version.version, "1.0.0");
     cdbc_dbc_free(&net);
   }
   {
     const char *dbc = "VERSION \"1.0.0\"\r\n";
-    EXPECT_EQ(cdbc_dbc_from_memory(dbc, &net, &res), cdbc_BS_);
+    EXPECT_EQ(cdbc_dbc_from_memory(dbc, &net, &res), cdbc_NS_);
     EXPECT_STREQ(net.version.version, "1.0.0");
     cdbc_dbc_free(&net);
   }
   {
     const char *dbc = "VERSION \t \"1.0.0\"\r";
-    EXPECT_EQ(cdbc_dbc_from_memory(dbc, &net, &res), cdbc_BS_);
+    EXPECT_EQ(cdbc_dbc_from_memory(dbc, &net, &res), cdbc_NS_);
     EXPECT_STREQ(net.version.version, "1.0.0");
     cdbc_dbc_free(&net);
   }

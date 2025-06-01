@@ -234,7 +234,7 @@ enum cdbc_comment_type {
 };
 
 struct cdbc_comment {
-  enum cdbc_comment_type type;
+  enum cdbc_comment_type choice;
   union {
     struct {
       char *comment;
@@ -392,8 +392,8 @@ struct cdbc_network {
   struct cdbc_environment_variable_data *env_vars_data;
   struct cdbc_sgtype *sgtypes;
   struct cdbc_comment *comments;
-  struct cdbc_attribute_definition *attr_definition;
-  struct cdbc_attribute_default *attr_default;
+  struct cdbc_attribute_definition *attr_definitions;
+  struct cdbc_attribute_default *attr_defaults;
 };
 
 int cdbc_dbc_from_memory(const char *str, struct cdbc_network *net,
