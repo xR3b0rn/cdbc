@@ -36,7 +36,9 @@ TEST(NS_, NS_) {
   cdbc_result res;
   cdbc_network net;
   {
-    const char *dbc = "VERSION \"\"\nNS_:\r\n\tCM_";
+    const char *dbc = "VERSION \"\"\n"
+                      "NS_:\r\n"
+                      "\tCM_";
     EXPECT_EQ(cdbc_dbc_from_memory(dbc, &net, &res), cdbc_BS_);
     EXPECT_TRUE(net.new_symbols & cdbc_new_symbol_CM_);
     EXPECT_TRUE(!(net.new_symbols & cdbc_new_symbol_BA_DEF_));
@@ -115,7 +117,9 @@ TEST(Error, Error) {
   cdbc_result res;
   cdbc_network net;
   {
-    const char *dbc = "VERSION \"\"\nNS_:\nBU_: asdf";
+    const char *dbc = "VERSION \"\"\n"
+                      "NS_:\n"
+                      "BU_: asdf";
     EXPECT_EQ(cdbc_dbc_from_memory(dbc, &net, &res), cdbc_BS_);
     cdbc_dbc_free(&net);
   }

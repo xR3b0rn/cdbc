@@ -1103,6 +1103,7 @@ static int ParseVAL_(struct parse_ctx *ctx,
                      struct cdbc_value_description *val_desc) {
   EXPECT(ctx, cdbc_VAL_);
   if (ParseUnsignedInteger32(ctx, &val_desc->sig.id) == cdbc_OK) {
+    val_desc->choice = cdbc_value_description_type_signal;
     EXPECT_IDENT(ctx, val_desc->sig.name);
     val_desc->sig.desc = NULL;
     struct cdbc_value_encoding_description **cur = &val_desc->sig.desc;
@@ -1111,6 +1112,7 @@ static int ParseVAL_(struct parse_ctx *ctx,
       cur = &(*cur)->next;
     }
   } else {
+    val_desc->choice = cdbc_value_description_type_env_var;
     EXPECT_IDENT(ctx, val_desc->env_var.name);
     val_desc->env_var.desc = NULL;
     struct cdbc_value_encoding_description **cur = &val_desc->env_var.desc;
@@ -1283,8 +1285,8 @@ int cdbc_dbc_from_memory(const char *str, struct cdbc_network *net,
   return r;
 }
 
-static void
-free_value_descriptions(struct cdbc_value_encoding_description *valdescs) {
+static void free_value_encoding_descriptions(
+    struct cdbc_value_encoding_description *valdescs) {
   struct cdbc_value_encoding_description *cur = valdescs, *next;
   while (cur) {
     next = cur->next;
@@ -1299,7 +1301,7 @@ static void free_value_tables(struct cdbc_value_table *val_tables) {
   while (cur) {
     next = cur->next;
     free(cur->name);
-    free_value_descriptions(cur->valdescs);
+    free_value_encoding_descriptions(cur->valdescs);
     free(cur);
     cur = next;
   }
@@ -1483,6 +1485,59 @@ static void free_attr_ents(struct cdbc_attribute_ent *attr_ents) {
   }
 }
 
+static void free_value_descriptions(struct cdbc_value_description *val_descs) {
+  struct cdbc_value_description *cur = val_descs, *next;
+  while (cur) {
+    next = cur->next;
+    switch (cur->choice) {
+    case cdbc_value_description_type_signal:
+      free(cur->sig.name);
+      free_value_encoding_descriptions(cur->sig.desc);
+      break;
+    case cdbc_value_description_type_env_var:
+      free(cur->env_var.name);
+      free_value_encoding_descriptions(cur->env_var.desc);
+      break;
+    }
+    free(cur);
+    cur = next;
+  }
+}
+
+static void free_signal_names(struct cdbc_signal_name *signal_names) {
+  struct cdbc_signal_name *cur = signal_names, *next;
+  while (cur) {
+    next = cur->next;
+    free(cur->name);
+    free(cur);
+    cur = next;
+  }
+}
+
+static void free_sig_groups(struct cdbc_sig_group *sig_groups) {
+  struct cdbc_sig_group *cur = sig_groups, *next;
+  while (cur) {
+    next = cur->next;
+    free(cur->name);
+    free_signal_names(cur->signal_names);
+    free(cur);
+    cur = next;
+  }
+}
+
+static void free_sig_valtypes(struct cdbc_sig_valtype *sig_valtypes) {
+  struct cdbc_sig_valtype *cur = sig_valtypes, *next;
+  while (cur) {
+    next = cur->next;
+    free(cur->sig_name);
+    free(cur);
+    cur = next;
+  }
+}
+
+static void free_signal_multiplexer_values(
+    struct cdbc_signal_multiplexer_value *sig_mux_vals) {}
+
 void cdbc_dbc_free(struct cdbc_network *net) {
   free_value_tables(net->val_tables);
   free_msgs(net->msgs);
@@ -1494,4 +1549,8 @@ void cdbc_dbc_free(struct cdbc_network *net) {
   free_attribute_definitions(net->attr_definitions);
   free_attr_defaults(net->attr_defaults);
   free_attr_ents(net->attr_ents);
+  free_value_descriptions(net->val_descs);
+  free_sig_groups(net->sig_groups);
+  free_sig_valtypes(net->sig_valtypes);
+  free_signal_multiplexer_values(net->sig_mux_vals);
 }
