@@ -12,6 +12,32 @@ union Variant {
   uint64_t ui64;
 };
 
+#define IS_POWER_OF_TWO(V) (V && (V & (V - 1)) == 0)
+
+#define VEC_INIT(SIZE, PTR)                                                    \
+  SIZE = 0;                                                                    \
+  PTR = malloc(sizeof(*PTR) * 128);
+
+#define VEC_INC_BY_ONE(SIZE, PTR)                                              \
+  if (SIZE >= 128 && IS_POWER_OF_TWO(SIZE)) {                                  \
+    void *tmp = malloc(sizeof(*PTR) * SIZE * 2);                               \
+    memcpy(tmp, PTR, SIZE);                                                    \
+    free(PTR);                                                                 \
+    PTR = tmp;                                                                 \
+  }                                                                            \
+  SIZE++;
+
+#define VEC_FIX_SIZE(SIZE, PTR)                                                \
+  if (SIZE == 0) {                                                             \
+    free(PTR);                                                                 \
+    PTR = NULL;                                                                \
+  } else if (!IS_POWER_OF_TWO(SIZE)) {                                         \
+    void *tmp = malloc(sizeof(*PTR) * SIZE);                                   \
+    memcpy(tmp, PTR, SIZE);                                                    \
+    free(PTR);                                                                 \
+    PTR = tmp;                                                                 \
+  }
+
 struct Token {
   enum cdbc_token_type type;
   const char *beg, *end;
@@ -264,10 +290,6 @@ static int LexQuotedStrTok(struct Token *tok) {
       return r;                                                                \
     }                                                                          \
   }
-
-#define EXPECT_PARSE_ALLOC(CTX, FUNC, DST)                                     \
-  DST = malloc(sizeof(*DST));                                                  \
-  EXPECT_PARSE(CTX, FUNC, DST)
 
 #define EXPECT_IDENT(CTX, DST)                                                 \
   DST = malloc(CurTokIdentLen(CTX));                                           \
@@ -696,9 +718,8 @@ static int _ParseQuotedString(struct parse_ctx *ctx, char *str) {
   return cdbc_OK;
 }
 
-static int ParseNodes(struct parse_ctx *ctx, struct cdbc_nodes *nodes) {
-  EXPECT_IDENT(ctx, nodes->node.name);
-  nodes->next = NULL;
+static int ParseNode(struct parse_ctx *ctx, struct cdbc_node *node) {
+  EXPECT_IDENT(ctx, node->name);
   return cdbc_OK;
 }
 
@@ -740,18 +761,18 @@ static int ParseBS_(struct parse_ctx *ctx, struct cdbc_bit_timing *bt) {
 static int ParseBU_(struct parse_ctx *ctx, struct cdbc_bu_nodes *bu_nodes) {
   EXPECT(ctx, cdbc_BU_);
   EXPECT(ctx, cdbc_COLON);
-  struct cdbc_nodes **cur = &bu_nodes->nodes;
+  VEC_INIT(bu_nodes->num_nodes, bu_nodes->nodes);
   while (CurTokType(ctx) == cdbc_IDENT) {
-    EXPECT_PARSE_ALLOC(ctx, ParseNodes, bu_nodes->nodes);
-    cur = &(*cur)->next;
+    VEC_INC_BY_ONE(bu_nodes->num_nodes, bu_nodes->nodes);
+    EXPECT_PARSE(ctx, ParseNode, &bu_nodes->nodes[bu_nodes->num_nodes - 1]);
   }
+  VEC_FIX_SIZE(bu_nodes->num_nodes, bu_nodes->nodes);
   return cdbc_OK;
 }
 
 static int
 ParseValueEncodingDescription(struct parse_ctx *ctx,
                               struct cdbc_value_encoding_description *vdesc) {
-  vdesc->next = NULL;
   EXPECT_PARSE(ctx, ParseUnsignedInteger64, &vdesc->value);
   EXPECT_PEEK(ctx, cdbc_QUOTED_STR);
   EXPECT_QUOTED_STRING(ctx, vdesc->desc);
@@ -763,24 +784,20 @@ static int ParseVAL_TABLE_(struct parse_ctx *ctx,
 
   EXPECT(ctx, cdbc_VAL_TABLE_);
   EXPECT_IDENT(ctx, vtab->name);
-  struct cdbc_value_encoding_description **cur = &vtab->valdescs;
+  VEC_INIT(vtab->num_valdescs, vtab->valdescs);
   while (CurTokType(ctx) == cdbc_INTEGER) {
-    EXPECT_PARSE_ALLOC(ctx, ParseValueEncodingDescription, *cur);
-    cur = &(*cur)->next;
+    VEC_INC_BY_ONE(vtab->num_valdescs, vtab->valdescs);
+    EXPECT_PARSE(ctx, ParseValueEncodingDescription,
+                 &vtab->valdescs[vtab->num_valdescs - 1]);
   }
+  VEC_FIX_SIZE(vtab->num_valdescs, vtab->valdescs);
   EXPECT(ctx, cdbc_SEMICOLON);
   return cdbc_OK;
 }
 
 static int ParseSG_(struct parse_ctx *ctx, struct cdbc_signal *sig);
 
-static int ParseNode(struct parse_ctx *ctx, struct cdbc_node *node) {
-  EXPECT_IDENT(ctx, node->name);
-  return cdbc_OK;
-}
-
 static int ParseBO_(struct parse_ctx *ctx, struct cdbc_message *msg) {
-  msg->next = NULL;
   EXPECT(ctx, cdbc_BO_);
   EXPECT_PARSE(ctx, ParseUnsignedInteger32, &msg->id);
   EXPECT_IDENT(ctx, msg->name);
@@ -789,15 +806,16 @@ static int ParseBO_(struct parse_ctx *ctx, struct cdbc_message *msg) {
   EXPECT_PARSE(ctx, ParseNode, &msg->transmitter);
   msg->sigs = NULL;
   struct cdbc_signal **cur = &msg->sigs;
+  VEC_INIT(msg->num_sigs, msg->sigs);
   while (CurTokType(ctx) == cdbc_SG_) {
-    EXPECT_PARSE_ALLOC(ctx, ParseSG_, *cur);
-    cur = &(*cur)->next;
+    VEC_INC_BY_ONE(msg->num_sigs, msg->sigs);
+    EXPECT_PARSE(ctx, ParseSG_, &msg->sigs[msg->num_sigs - 1]);
   }
+  VEC_FIX_SIZE(msg->num_sigs, msg->sigs);
   return cdbc_OK;
 }
 
 static int ParseSG_(struct parse_ctx *ctx, struct cdbc_signal *sig) {
-  sig->next = NULL;
   EXPECT(ctx, cdbc_SG_);
   EXPECT_IDENT(ctx, sig->name);
   if (CurTokType(ctx) == cdbc_IDENT) {
@@ -836,15 +854,16 @@ static int ParseSG_(struct parse_ctx *ctx, struct cdbc_signal *sig) {
   EXPECT_QUOTED_STRING(ctx, sig->unit);
 
   sig->receivers = NULL;
-  struct cdbc_nodes **cur = &sig->receivers;
+  VEC_INIT(sig->num_receivers, sig->receivers);
   while (CurTokType(ctx) == cdbc_IDENT) {
-    EXPECT_PARSE_ALLOC(ctx, ParseNodes, *cur);
+    VEC_INC_BY_ONE(sig->num_receivers, sig->receivers);
+    EXPECT_PARSE(ctx, ParseNode, &sig->receivers[sig->num_receivers - 1]);
     if (CurTokType(ctx) != cdbc_COMMA) {
       break;
     }
     ConsumeTok(ctx);
-    cur = &(*cur)->next;
   }
+  VEC_FIX_SIZE(sig->num_receivers, sig->receivers)
   return cdbc_OK;
 }
 
@@ -858,11 +877,13 @@ static int ParseBO_TX_BU_(struct parse_ctx *ctx,
   EXPECT_PARSE(ctx, ParseUnsignedInteger32, &msg_trans->message_id);
   EXPECT(ctx, cdbc_COLON);
   msg_trans->transmitters = NULL;
-  struct cdbc_nodes **cur = &msg_trans->transmitters;
+  VEC_INIT(msg_trans->num_transmitters, msg_trans->transmitters);
   while (CurTokType(ctx) == cdbc_IDENT) {
-    EXPECT_PARSE_ALLOC(ctx, ParseNodes, *cur);
-    cur = &(*cur)->next;
+    VEC_INC_BY_ONE(msg_trans->num_transmitters, msg_trans->transmitters);
+    EXPECT_PARSE(ctx, ParseNode,
+                 &msg_trans->transmitters[msg_trans->num_transmitters - 1]);
   }
+  VEC_FIX_SIZE(msg_trans->num_transmitters, msg_trans->transmitters);
   EXPECT(ctx, cdbc_SEMICOLON);
   return cdbc_OK;
 }
@@ -1209,14 +1230,14 @@ static int InitInput(struct parse_ctx *ctx, const char *str) {
   return !ConsumeTok(ctx);
 }
 
-#define NONE_OR_MANY(CTX, TOKEN, TYPE, BEGIN, PARSE_FUNC)                      \
+#define NONE_OR_MANY(CTX, TOKEN, SIZE, PTR, PARSE_FUNC)                        \
   {                                                                            \
-    BEGIN = NULL;                                                              \
-    TYPE **cur = &BEGIN;                                                       \
-    while (CurTokType(CTX) == TOKEN) {                                         \
-      EXPECT_PARSE_ALLOC(CTX, PARSE_FUNC, *cur);                               \
-      cur = &(*cur)->next;                                                     \
+    VEC_INIT(SIZE, PTR);                                                       \
+    for (size_t i = 0; CurTokType(CTX) == TOKEN; i++) {                        \
+      VEC_INC_BY_ONE(SIZE, PTR);                                               \
+      EXPECT_PARSE(CTX, PARSE_FUNC, &PTR[i]);                                  \
     }                                                                          \
+    VEC_FIX_SIZE(SIZE, PTR);                                                   \
   }
 
 static int ParseNetwork(struct parse_ctx *ctx, struct cdbc_network *net) {
@@ -1229,42 +1250,44 @@ static int ParseNetwork(struct parse_ctx *ctx, struct cdbc_network *net) {
     EXPECT_PARSE(ctx, ParseBU_, &net->bu_nodes);
   }
 
-  NONE_OR_MANY(ctx, cdbc_VAL_TABLE_, struct cdbc_value_table, net->val_tables,
+  NONE_OR_MANY(ctx, cdbc_VAL_TABLE_, net->num_val_tables, net->val_tables,
                ParseVAL_TABLE_);
-  NONE_OR_MANY(ctx, cdbc_BO_, struct cdbc_message, net->msgs, ParseBO_);
-  NONE_OR_MANY(ctx, cdbc_BO_TX_BU_, struct cdbc_message_transmitter,
-               net->msg_trans, ParseBO_TX_BU_);
-  NONE_OR_MANY(ctx, cdbc_EV_, struct cdbc_environment_variable, net->env_vars,
-               ParseEV_);
-  NONE_OR_MANY(ctx, cdbc_ENVVAR_DATA_, struct cdbc_environment_variable_data,
-               net->env_vars_data, ParseENVVAR_DATA_);
-  NONE_OR_MANY(ctx, cdbc_SGTYPE_, struct cdbc_sgtype, net->sgtypes,
-               ParseSGTYPE_);
-  NONE_OR_MANY(ctx, cdbc_CM_, struct cdbc_comment, net->comments, ParseCM_);
-  NONE_OR_MANY(ctx, cdbc_BA_DEF_, struct cdbc_attribute_definition,
-               net->attr_definitions, ParseBA_DEF_);
+  // NONE_OR_MANY(ctx, cdbc_BO_, struct cdbc_message, net->msgs, ParseBO_);
+  // NONE_OR_MANY(ctx, cdbc_BO_TX_BU_, struct cdbc_message_transmitter,
+  //              net->msg_trans, ParseBO_TX_BU_);
+  // NONE_OR_MANY(ctx, cdbc_EV_, struct cdbc_environment_variable,
+  // net->env_vars,
+  //              ParseEV_);
+  // NONE_OR_MANY(ctx, cdbc_ENVVAR_DATA_, struct cdbc_environment_variable_data,
+  //              net->env_vars_data, ParseENVVAR_DATA_);
+  // NONE_OR_MANY(ctx, cdbc_SGTYPE_, struct cdbc_sgtype, net->sgtypes,
+  //              ParseSGTYPE_);
+  // NONE_OR_MANY(ctx, cdbc_CM_, struct cdbc_comment, net->comments, ParseCM_);
+  // NONE_OR_MANY(ctx, cdbc_BA_DEF_, struct cdbc_attribute_definition,
+  //              net->attr_definitions, ParseBA_DEF_);
 
-  // Can't use NONE_OR_MANY here, since we want treat cdbc_BA_DEF_DEF_REL_ and
-  // cdbc_BA_DEF_DEF_ the same way
-  {
-    struct cdbc_attribute_default **cur = &net->attr_defaults;
-    while (CurTokType(ctx) == cdbc_BA_DEF_DEF_REL_ ||
-           CurTokType(ctx) == cdbc_BA_DEF_DEF_) {
-      EXPECT_PARSE_ALLOC(ctx, ParseBA_DEF_DEF_REL_, *cur);
-      cur = &(*cur)->next;
-    }
-  }
+  // // Can't use NONE_OR_MANY here, since we want treat cdbc_BA_DEF_DEF_REL_
+  // and
+  // // cdbc_BA_DEF_DEF_ the same way
+  // {
+  //   struct cdbc_attribute_default **cur = &net->attr_defaults;
+  //   while (CurTokType(ctx) == cdbc_BA_DEF_DEF_REL_ ||
+  //          CurTokType(ctx) == cdbc_BA_DEF_DEF_) {
+  //     EXPECT_PARSE_ALLOC(ctx, ParseBA_DEF_DEF_REL_, *cur);
+  //     cur = &(*cur)->next;
+  //   }
+  // }
 
-  NONE_OR_MANY(ctx, cdbc_BA_, struct cdbc_attribute_ent, net->attr_ents,
-               ParseBA_);
-  NONE_OR_MANY(ctx, cdbc_VAL_, struct cdbc_value_description, net->val_descs,
-               ParseVAL_);
-  NONE_OR_MANY(ctx, cdbc_SIG_GROUP_, struct cdbc_sig_group, net->sig_groups,
-               ParseSIG_GROUP_);
-  NONE_OR_MANY(ctx, cdbc_SIG_VALTYPE_, struct cdbc_sig_valtype,
-               net->sig_valtypes, ParseSIG_VALTYPE_);
-  NONE_OR_MANY(ctx, cdbc_SG_MUL_VAL_, struct cdbc_signal_multiplexer_value,
-               net->sig_mux_vals, ParseSG_MUL_VAL_);
+  // NONE_OR_MANY(ctx, cdbc_BA_, struct cdbc_attribute_ent, net->attr_ents,
+  //              ParseBA_);
+  // NONE_OR_MANY(ctx, cdbc_VAL_, struct cdbc_value_description, net->val_descs,
+  //              ParseVAL_);
+  // NONE_OR_MANY(ctx, cdbc_SIG_GROUP_, struct cdbc_sig_group, net->sig_groups,
+  //              ParseSIG_GROUP_);
+  // NONE_OR_MANY(ctx, cdbc_SIG_VALTYPE_, struct cdbc_sig_valtype,
+  //              net->sig_valtypes, ParseSIG_VALTYPE_);
+  // NONE_OR_MANY(ctx, cdbc_SG_MUL_VAL_, struct cdbc_signal_multiplexer_value,
+  //              net->sig_mux_vals, ParseSG_MUL_VAL_);
 
   if (CurTokType(ctx) != cdbc_EOI) {
     return -CurTokType(ctx);

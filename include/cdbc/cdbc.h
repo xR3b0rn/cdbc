@@ -148,8 +148,6 @@ struct cdbc_bit_timing {
 struct cdbc_value_encoding_description {
   uint64_t value; /**< Encoded value. */
   char *desc;     /**< Description of the encoding. */
-  struct cdbc_value_encoding_description
-      *next; /**< Next encoding description in the list. */
 };
 
 /**
@@ -157,9 +155,9 @@ struct cdbc_value_encoding_description {
  */
 struct cdbc_value_table {
   char *name; /**< Name of the value table. */
+  size_t num_valdescs;
   struct cdbc_value_encoding_description
       *valdescs; /**< Linked list of value encoding descriptions. */
-  struct cdbc_value_table *next; /**< Next value table in the list. */
 };
 
 /**
@@ -186,14 +184,6 @@ struct cdbc_node {
 };
 
 /**
- * @brief Structure representing a linked list of nodes.
- */
-struct cdbc_nodes {
-  struct cdbc_node node;   /**< Node information. */
-  struct cdbc_nodes *next; /**< Next node in the list. */
-};
-
-/**
  * @brief Structure representing a signal.
  */
 struct cdbc_signal {
@@ -209,8 +199,8 @@ struct cdbc_signal {
   double minimum; /**< Minimum valid value. */
   double maximum; /**< Maximum valid value. */
   char *unit;     /**< Unit of the signal. */
-  struct cdbc_nodes *receivers; /**< Linked list of receiver nodes. */
-  struct cdbc_signal *next;     /**< Next signal in the list. */
+  size_t num_receivers;
+  struct cdbc_node *receivers; /**< Linked list of receiver nodes. */
 };
 
 /**
@@ -221,17 +211,17 @@ struct cdbc_message {
   char *name;                   /**< Name of the message. */
   uint8_t message_size;         /**< Size of the message in bytes. */
   struct cdbc_node transmitter; /**< Transmitter node information. */
-  struct cdbc_signal *sigs;     /**< Linked list of signals in the message. */
-  struct cdbc_message *next;    /**< Next message in the list. */
+  size_t num_sigs;
+  struct cdbc_signal *sigs; /**< Linked list of signals in the message. */
 };
 
 /**
  * @brief Structure representing message transmitter information.
  */
 struct cdbc_message_transmitter {
-  uint32_t message_id;             /**< Message identifier. */
-  struct cdbc_nodes *transmitters; /**< Linked list of transmitter nodes. */
-  struct cdbc_message_transmitter *next; /**< Next transmitter entry. */
+  uint32_t message_id; /**< Message identifier. */
+  size_t num_transmitters;
+  struct cdbc_node *transmitters; /**< Linked list of transmitter nodes. */
 };
 
 /**
@@ -270,10 +260,8 @@ struct cdbc_environment_variable {
   uint32_t id;                 /**< Unique identifier. */
   enum cdbc_env_var_access_type
       access_type; /**< Access type of the variable. */
-  struct cdbc_nodes
-      access_nodes; /**< Nodes that have access to this variable. */
-  struct cdbc_environment_variable
-      *next; /**< Next environment variable in the list. */
+  struct cdbc_node
+      *access_nodes; /**< Nodes that have access to this variable. */
 };
 
 /**
@@ -282,7 +270,6 @@ struct cdbc_environment_variable {
 struct cdbc_environment_variable_data {
   char *name;    /**< Name of the environment variable data. */
   uint64_t size; /**< Size of the data. */
-  struct cdbc_environment_variable_data *next; /**< Next data entry. */
 };
 
 /**
@@ -300,7 +287,6 @@ struct cdbc_sgtype {
   char *unit;                      /**< Unit for the values. */
   double default_value;            /**< Default value. */
   char *value_table_name;          /**< Name of the associated value table. */
-  struct cdbc_sgtype *next;        /**< Next signal group type in the list. */
 };
 
 /**
@@ -341,7 +327,6 @@ struct cdbc_comment {
       char *comment;      /**< Environment variable comment text. */
     } env_var;
   };
-  struct cdbc_comment *next; /**< Next comment in the list. */
 };
 
 /**
@@ -370,8 +355,7 @@ enum cdbc_attribute_definition_value_type {
  * @brief Structure representing an enum value within a value type definition.
  */
 struct value_type_enum {
-  char *value;                  /**< Enum value as a string. */
-  struct value_type_enum *next; /**< Next enum value in the list. */
+  char *value; /**< Enum value as a string. */
 };
 
 /**
@@ -406,8 +390,6 @@ struct cdbc_attribute_definition {
   char *name;      /**< Name of the attribute. */
   struct cdbc_value_type_variant
       value_type; /**< Attribute value type information. */
-  struct cdbc_attribute_definition
-      *next; /**< Next attribute definition in the list. */
 };
 
 /**
@@ -437,8 +419,6 @@ struct cdbc_attribute_value_variant {
 struct cdbc_attribute_default {
   char *name;                                /**< Name of the attribute. */
   struct cdbc_attribute_value_variant value; /**< Default value. */
-  struct cdbc_attribute_default
-      *next; /**< Next default attribute in the list. */
 };
 
 /**
@@ -492,7 +472,6 @@ struct cdbc_attribute_variant {
  */
 struct cdbc_attribute_ent {
   struct cdbc_attribute_variant attr; /**< Attribute variant. */
-  struct cdbc_attribute_ent *next;    /**< Next attribute entry in the list. */
 };
 
 /**
@@ -522,16 +501,13 @@ struct cdbc_value_description {
           *desc; /**< Linked list of encoding descriptions. */
     } env_var;
   };
-  struct cdbc_value_description
-      *next; /**< Next value description in the list. */
 };
 
 /**
  * @brief Structure representing a signal name.
  */
 struct cdbc_signal_name {
-  char *name;                    /**< Signal name. */
-  struct cdbc_signal_name *next; /**< Next signal name in the list. */
+  char *name; /**< Signal name. */
 };
 
 /**
@@ -542,27 +518,24 @@ struct cdbc_sig_group {
   char *name;      /**< Name of the signal group. */
   uint64_t reps;   /**< Number of repetitions. */
   struct cdbc_signal_name
-      *signal_names;           /**< Linked list of signal names in the group. */
-  struct cdbc_sig_group *next; /**< Next signal group in the list. */
+      *signal_names; /**< Linked list of signal names in the group. */
 };
 
 /**
  * @brief Structure representing a signal value type entry.
  */
 struct cdbc_sig_valtype {
-  uint32_t msg_id;               /**< Message ID for the signal. */
-  char *sig_name;                /**< Signal name. */
-  uint64_t value;                /**< Value associated with the signal. */
-  struct cdbc_sig_valtype *next; /**< Next signal value type entry. */
+  uint32_t msg_id; /**< Message ID for the signal. */
+  char *sig_name;  /**< Signal name. */
+  uint64_t value;  /**< Value associated with the signal. */
 };
 
 /**
  * @brief Structure representing a range.
  */
 struct cdbc_range {
-  uint32_t from;           /**< Range start. */
-  uint32_t to;             /**< Range end. */
-  struct cdbc_range *next; /**< Next range in the list. */
+  uint32_t from; /**< Range start. */
+  uint32_t to;   /**< Range end. */
 };
 
 /**
@@ -573,8 +546,6 @@ struct cdbc_signal_multiplexer_value {
   char *sig_name;            /**< Signal name. */
   char *switch_name;         /**< Name of the multiplexer switch. */
   struct cdbc_range *ranges; /**< Linked list of valid ranges. */
-  struct cdbc_signal_multiplexer_value
-      *next; /**< Next multiplexer value entry. */
 };
 
 /**
@@ -590,7 +561,8 @@ struct cdbc_result {
  * @brief Structure representing bus nodes.
  */
 struct cdbc_bu_nodes {
-  struct cdbc_nodes *nodes; /**< Linked list of bus nodes. */
+  size_t num_nodes;
+  struct cdbc_node *nodes; /**< Linked list of bus nodes. */
 };
 
 /**
@@ -604,31 +576,45 @@ struct cdbc_version {
  * @brief Structure representing the entire network.
  */
 struct cdbc_network {
-  struct cdbc_version version;         /**< Version information. */
-  int32_t new_symbols;                 /**< Indicator for new symbols. */
-  struct cdbc_bit_timing bit_timing;   /**< Bit timing configuration. */
-  struct cdbc_bu_nodes bu_nodes;       /**< Bus nodes. */
+  struct cdbc_version version;       /**< Version information. */
+  int32_t new_symbols;               /**< Indicator for new symbols. */
+  struct cdbc_bit_timing bit_timing; /**< Bit timing configuration. */
+  struct cdbc_bu_nodes bu_nodes;
+  size_t num_val_tables;
   struct cdbc_value_table *val_tables; /**< Linked list of value tables. */
-  struct cdbc_message *msgs;           /**< Linked list of messages. */
+  size_t num_msgs;
+  struct cdbc_message *msgs; /**< Linked list of messages. */
+  size_t num_msg_trans;
   struct cdbc_message_transmitter
       *msg_trans; /**< Linked list of message transmitters. */
+  size_t num_env_vars;
   struct cdbc_environment_variable
       *env_vars; /**< Linked list of environment variables. */
+  size_t num_env_vars_data;
   struct cdbc_environment_variable_data
-      *env_vars_data;          /**< Linked list of environment variable data. */
+      *env_vars_data; /**< Linked list of environment variable data. */
+  size_t num_sgtypes;
   struct cdbc_sgtype *sgtypes; /**< Linked list of signal group types. */
+  size_t num_comments;
   struct cdbc_comment *comments; /**< Linked list of comments. */
+  size_t num_attr_definitions;
   struct cdbc_attribute_definition
       *attr_definitions; /**< Linked list of attribute definitions. */
+  size_t num_attr_defaults;
   struct cdbc_attribute_default
       *attr_defaults; /**< Linked list of default attribute values. */
+  size_t num_attr_ents;
   struct cdbc_attribute_ent
       *attr_ents; /**< Linked list of attribute entries. */
+  size_t num_val_descs;
   struct cdbc_value_description
-      *val_descs;                    /**< Linked list of value descriptions. */
+      *val_descs; /**< Linked list of value descriptions. */
+  size_t num_sig_groups;
   struct cdbc_sig_group *sig_groups; /**< Linked list of signal groups. */
+  size_t num_sig_valtypes;
   struct cdbc_sig_valtype
       *sig_valtypes; /**< Linked list of signal value type entries. */
+  size_t num_sig_mux_vals;
   struct cdbc_signal_multiplexer_value
       *sig_mux_vals; /**< Linked list of signal multiplexer values. */
 };
