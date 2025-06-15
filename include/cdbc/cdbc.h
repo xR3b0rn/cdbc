@@ -587,7 +587,8 @@ struct cdbc_network {
   struct cdbc_version version;       /**< Version information. */
   int32_t new_symbols;               /**< Indicator for new symbols. */
   struct cdbc_bit_timing bit_timing; /**< Bit timing configuration. */
-  struct cdbc_bu_nodes bu_nodes;
+  size_t num_bu_nodes;
+  struct cdbc_node *bu_nodes; /**< Linked list of bus nodes. */
   size_t num_val_tables;
   struct cdbc_value_table *val_tables; /**< Linked list of value tables. */
   size_t num_msgs;

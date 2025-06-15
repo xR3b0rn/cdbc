@@ -35,7 +35,7 @@ union Variant {
     PTR = NULL;                                                                \
   } else if (SIZE < VEC_INIT_CAP || !IS_POWER_OF_TWO(SIZE)) {                  \
     void *tmp = malloc(sizeof(*PTR) * SIZE);                                   \
-    memcpy(tmp, PTR, SIZE);                                                    \
+    memcpy(tmp, PTR, sizeof(*PTR) * SIZE);                                     \
     free(PTR);                                                                 \
     PTR = tmp;                                                                 \
   }
@@ -298,8 +298,11 @@ static int LexQuotedStrTok(struct Token *tok) {
   EXPECT_PARSE(CTX, _ParseIdent, DST);
 
 #define EXPECT_QUOTED_STRING(CTX, DST)                                         \
+  EXPECT_PEEK(CTX, cdbc_QUOTED_STR);                                           \
   DST = malloc(CurTokQuotedStringLen(CTX));                                    \
-  EXPECT_PARSE(CTX, _ParseQuotedString, DST);
+  memcpy(DST, CurTokBeg(CTX) + 1, CurTokQuotedStringLen(CTX));                 \
+  DST[CurTokQuotedStringLen(CTX)] = '\0';                                      \
+  ConsumeTok(CTX);
 
 CREATE_LEX_DBC_TOK(SIGTYPE_VALTYPE_)
 CREATE_LEX_DBC_TOK(BA_DEF_DEF_REL_)
@@ -550,7 +553,7 @@ static size_t CurTokIdentLen(struct parse_ctx *ctx) {
 }
 
 static size_t CurTokQuotedStringLen(struct parse_ctx *ctx) {
-  return CurTokEnd(ctx) - CurTokBeg(ctx) - 2 + 1;
+  return CurTokEnd(ctx) - CurTokBeg(ctx) - 2;
 }
 
 static enum cdbc_token_type ConsumeTok(struct parse_ctx *ctx) {
@@ -711,15 +714,6 @@ static int _ParseIdent(struct parse_ctx *ctx, char *ident) {
   return cdbc_OK;
 }
 
-static int _ParseQuotedString(struct parse_ctx *ctx, char *str) {
-  EXPECT_PEEK(ctx, cdbc_QUOTED_STR);
-  size_t len = CurTokEnd(ctx) - CurTokBeg(ctx) - 2;
-  memcpy(str, CurTokBeg(ctx) + 1, len);
-  str[len] = '\0';
-  ConsumeTok(ctx);
-  return cdbc_OK;
-}
-
 static int ParseNode(struct parse_ctx *ctx, struct cdbc_node *node) {
   EXPECT_IDENT(ctx, node->name);
   return cdbc_OK;
@@ -776,7 +770,6 @@ static int
 ParseValueEncodingDescription(struct parse_ctx *ctx,
                               struct cdbc_value_encoding_description *vdesc) {
   EXPECT_PARSE(ctx, ParseUnsignedInteger64, &vdesc->value);
-  EXPECT_PEEK(ctx, cdbc_QUOTED_STR);
   EXPECT_QUOTED_STRING(ctx, vdesc->desc);
   return cdbc_OK;
 }
@@ -1253,47 +1246,51 @@ static int ParseNetwork(struct parse_ctx *ctx, struct cdbc_network *net) {
   EXPECT_PARSE(ctx, ParseNS_, &net->new_symbols);
   EXPECT_PARSE(ctx, ParseBS_, &net->bit_timing);
   if (CurTokType(ctx) == cdbc_BU_) {
-    EXPECT_PARSE(ctx, ParseBU_, &net->bu_nodes);
+    ConsumeTok(ctx);
+    EXPECT(ctx, cdbc_COLON);
+    VEC_INIT(net->num_bu_nodes, net->bu_nodes);
+    while (CurTokType(ctx) == cdbc_IDENT) {
+      VEC_INC_BY_ONE(net->num_bu_nodes, net->bu_nodes);
+      EXPECT_PARSE(ctx, ParseNode, &net->bu_nodes[net->num_bu_nodes - 1]);
+    }
+    VEC_FIX_SIZE(net->num_bu_nodes, net->bu_nodes);
   }
 
   NONE_OR_MANY(ctx, cdbc_VAL_TABLE_, net->num_val_tables, net->val_tables,
                ParseVAL_TABLE_);
-  // NONE_OR_MANY(ctx, cdbc_BO_, struct cdbc_message, net->msgs, ParseBO_);
-  // NONE_OR_MANY(ctx, cdbc_BO_TX_BU_, struct cdbc_message_transmitter,
-  //              net->msg_trans, ParseBO_TX_BU_);
-  // NONE_OR_MANY(ctx, cdbc_EV_, struct cdbc_environment_variable,
-  // net->env_vars,
-  //              ParseEV_);
-  // NONE_OR_MANY(ctx, cdbc_ENVVAR_DATA_, struct cdbc_environment_variable_data,
-  //              net->env_vars_data, ParseENVVAR_DATA_);
-  // NONE_OR_MANY(ctx, cdbc_SGTYPE_, struct cdbc_sgtype, net->sgtypes,
-  //              ParseSGTYPE_);
-  // NONE_OR_MANY(ctx, cdbc_CM_, struct cdbc_comment, net->comments, ParseCM_);
-  // NONE_OR_MANY(ctx, cdbc_BA_DEF_, struct cdbc_attribute_definition,
-  //              net->attr_definitions, ParseBA_DEF_);
+  NONE_OR_MANY(ctx, cdbc_BO_, net->num_msgs, net->msgs, ParseBO_);
+  NONE_OR_MANY(ctx, cdbc_BO_TX_BU_, net->num_msg_trans, net->msg_trans,
+               ParseBO_TX_BU_);
+  NONE_OR_MANY(ctx, cdbc_EV_, net->num_env_vars, net->env_vars, ParseEV_);
+  NONE_OR_MANY(ctx, cdbc_ENVVAR_DATA_, net->num_env_vars_data,
+               net->env_vars_data, ParseENVVAR_DATA_);
+  NONE_OR_MANY(ctx, cdbc_SGTYPE_, net->num_sgtypes, net->sgtypes, ParseSGTYPE_);
+  NONE_OR_MANY(ctx, cdbc_CM_, net->num_comments, net->comments, ParseCM_);
+  NONE_OR_MANY(ctx, cdbc_BA_DEF_, net->num_attr_definitions,
+               net->attr_definitions, ParseBA_DEF_);
 
   // // Can't use NONE_OR_MANY here, since we want treat cdbc_BA_DEF_DEF_REL_
   // and
   // // cdbc_BA_DEF_DEF_ the same way
-  // {
-  //   struct cdbc_attribute_default **cur = &net->attr_defaults;
-  //   while (CurTokType(ctx) == cdbc_BA_DEF_DEF_REL_ ||
-  //          CurTokType(ctx) == cdbc_BA_DEF_DEF_) {
-  //     EXPECT_PARSE_ALLOC(ctx, ParseBA_DEF_DEF_REL_, *cur);
-  //     cur = &(*cur)->next;
-  //   }
-  // }
+  {
+    VEC_INIT(net->num_attr_defaults, net->attr_defaults);
+    while (CurTokType(ctx) == cdbc_BA_DEF_DEF_REL_ ||
+           CurTokType(ctx) == cdbc_BA_DEF_DEF_) {
+      VEC_INC_BY_ONE(net->num_attr_defaults, net->attr_defaults);
+      EXPECT_PARSE(ctx, ParseBA_DEF_DEF_REL_,
+                   &net->attr_defaults[net->num_attr_defaults - 1]);
+    }
+    VEC_FIX_SIZE(net->num_attr_defaults, net->attr_defaults);
+  }
 
-  // NONE_OR_MANY(ctx, cdbc_BA_, struct cdbc_attribute_ent, net->attr_ents,
-  //              ParseBA_);
-  // NONE_OR_MANY(ctx, cdbc_VAL_, struct cdbc_value_description, net->val_descs,
-  //              ParseVAL_);
-  // NONE_OR_MANY(ctx, cdbc_SIG_GROUP_, struct cdbc_sig_group, net->sig_groups,
-  //              ParseSIG_GROUP_);
-  // NONE_OR_MANY(ctx, cdbc_SIG_VALTYPE_, struct cdbc_sig_valtype,
-  //              net->sig_valtypes, ParseSIG_VALTYPE_);
-  // NONE_OR_MANY(ctx, cdbc_SG_MUL_VAL_, struct cdbc_signal_multiplexer_value,
-  //              net->sig_mux_vals, ParseSG_MUL_VAL_);
+  NONE_OR_MANY(ctx, cdbc_BA_, net->num_attr_ents, net->attr_ents, ParseBA_);
+  NONE_OR_MANY(ctx, cdbc_VAL_, net->num_val_descs, net->val_descs, ParseVAL_);
+  NONE_OR_MANY(ctx, cdbc_SIG_GROUP_, net->num_sig_groups, net->sig_groups,
+               ParseSIG_GROUP_);
+  NONE_OR_MANY(ctx, cdbc_SIG_VALTYPE_, net->num_sig_valtypes, net->sig_valtypes,
+               ParseSIG_VALTYPE_);
+  NONE_OR_MANY(ctx, cdbc_SG_MUL_VAL_, net->num_sig_mux_vals, net->sig_mux_vals,
+               ParseSG_MUL_VAL_);
 
   if (CurTokType(ctx) != cdbc_EOI) {
     return -CurTokType(ctx);
@@ -1320,7 +1317,7 @@ static void free_value_encoding_description(
 static void free_value_table(struct cdbc_value_table *val_table) {
   free(val_table->name);
   for (size_t i = 0; i < val_table->num_valdescs; i++) {
-    free_value_encoding_description(val_table->valdescs);
+    free_value_encoding_description(&val_table->valdescs[i]);
   }
   free(val_table->valdescs);
 }
