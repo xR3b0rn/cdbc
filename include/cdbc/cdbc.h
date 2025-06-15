@@ -260,6 +260,7 @@ struct cdbc_environment_variable {
   uint32_t id;                 /**< Unique identifier. */
   enum cdbc_env_var_access_type
       access_type; /**< Access type of the variable. */
+  size_t num_access_nodes;
   struct cdbc_node
       *access_nodes; /**< Nodes that have access to this variable. */
 };
@@ -377,7 +378,10 @@ struct cdbc_value_type_variant {
       double minimum; /**< Minimum float value. */
       double maximum; /**< Maximum float value. */
     } Float;
-    struct value_type_enum *Enum; /**< Linked list of enum values. */
+    struct {
+      size_t num_enums;
+      struct value_type_enum *enums; /**< Linked list of enum values. */
+    } Enum;
   };
 };
 
@@ -492,11 +496,13 @@ struct cdbc_value_description {
     struct {
       uint32_t id; /**< Message ID for the signal. */
       char *name;  /**< Signal name. */
+      size_t num_descs;
       struct cdbc_value_encoding_description
           *desc; /**< Linked list of encoding descriptions. */
     } sig;
     struct {
       char *name; /**< Environment variable name. */
+      size_t num_descs;
       struct cdbc_value_encoding_description
           *desc; /**< Linked list of encoding descriptions. */
     } env_var;
@@ -517,6 +523,7 @@ struct cdbc_sig_group {
   uint32_t msg_id; /**< Message ID associated with this group. */
   char *name;      /**< Name of the signal group. */
   uint64_t reps;   /**< Number of repetitions. */
+  size_t num_signal_names;
   struct cdbc_signal_name
       *signal_names; /**< Linked list of signal names in the group. */
 };
@@ -542,9 +549,10 @@ struct cdbc_range {
  * @brief Structure representing a signal multiplexer value.
  */
 struct cdbc_signal_multiplexer_value {
-  uint32_t msg_id;           /**< Message ID to which the signal belongs. */
-  char *sig_name;            /**< Signal name. */
-  char *switch_name;         /**< Name of the multiplexer switch. */
+  uint32_t msg_id;   /**< Message ID to which the signal belongs. */
+  char *sig_name;    /**< Signal name. */
+  char *switch_name; /**< Name of the multiplexer switch. */
+  size_t num_ranges;
   struct cdbc_range *ranges; /**< Linked list of valid ranges. */
 };
 
