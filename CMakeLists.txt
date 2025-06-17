@@ -9,7 +9,7 @@ option(BUILD_TESTS ON)
 
 add_library(${PROJECT_NAME} SHARED "" src/cdbc.c src/cdbc_error.c)
 
-if(${BUILD_TESTS})
+if(${CDBC_BUILD_TESTS})
   enable_testing()
   add_subdirectory(test)
 endif()

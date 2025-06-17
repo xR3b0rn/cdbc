@@ -83,14 +83,6 @@ enum cdbc_token_type {
   cdbc_EV_,              /**< EV token */
 
   cdbc_DUMMY_NODE, /**< Pseudo token for error handling only */
-
-  cdbc_TOO_MANY_SIGNALS,          /**< Error: Too many signals */
-  cdbc_TOO_MANY_MSG_TRANSMITTERS, /**< Error: Too many message transmitters */
-  cdbc_TOO_MANY_SIG_RECEIVERS,    /**< Error: Too many signal receivers */
-  cdbc_TOO_MANY_ENV_VAR_ACCESS_NODES, /**< Error: Too many environment variable
-                                         access nodes */
-  cdbc_TOO_MANY_ATTRIBUTE_DEFINITION_ENUMS /**< Error: Too many attribute
-                                              definition enums */
 };
 
 /**
