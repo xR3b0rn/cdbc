@@ -13,7 +13,8 @@ TEST_F(VAL_TABLE_, OneEntry) {
   const char *dbc =
       "VERSION \"\"\nNS_:\nBS_:\nBU_:\nVAL_TABLE_ val_table_name 40 "
       "\"meaning\";";
-  EXPECT_EQ(FromMemory(dbc), cdbc_OK);
+  FromMemory(dbc);
+  EXPECT_STREQ(res.errstr, "");
   EXPECT_EQ(net.num_val_tables, 1);
   EXPECT_STREQ(net.val_tables[0].name, "val_table_name");
   EXPECT_EQ(net.val_tables[0].num_valdescs, 1);
@@ -25,7 +26,8 @@ TEST_F(VAL_TABLE_, MultipleEntries) {
   const char *dbc =
       "VERSION \"\"\nNS_:\nBS_:\nBU_:\nVAL_TABLE_ val_table_name 40 "
       "\"meaning\" 41 \"second meaning\";";
-  EXPECT_EQ(FromMemory(dbc), cdbc_OK);
+  FromMemory(dbc);
+  EXPECT_STREQ(res.errstr, "");
   EXPECT_EQ(net.num_val_tables, 1);
   EXPECT_STREQ(net.val_tables->name, "val_table_name");
   EXPECT_EQ(net.val_tables[0].num_valdescs, 2);

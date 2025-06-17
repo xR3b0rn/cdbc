@@ -4,7 +4,8 @@ class BU_ : public CdbcTest {};
 
 TEST_F(BU_, Single) {
   const char *dbc = "VERSION \"\"\nNS_:\nBS_:\nBU_: asdf";
-  EXPECT_EQ(FromMemory(dbc), cdbc_OK);
+  FromMemory(dbc);
+  EXPECT_STREQ(res.errstr, "");
   EXPECT_EQ(net.num_bu_nodes, 1);
   EXPECT_STREQ(net.bu_nodes[0].name, "asdf");
 }
