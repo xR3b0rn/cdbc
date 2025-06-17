@@ -16,6 +16,7 @@ add_executable(${PROJECT_NAME}_tests
   test_EV_.cpp
   test_ENVVAR_DATA_.cpp
   test_SGTYPE_.cpp
+  test_vehicle_dbc.cpp
 )
 
 target_link_libraries(${PROJECT_NAME}_tests ${PROJECT_NAME} GTest::gtest_main)

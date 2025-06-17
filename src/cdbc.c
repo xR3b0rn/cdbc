@@ -135,99 +135,75 @@ static int LexIdentTok(struct Token *tok) {
 }
 
 static int LexColonTok(struct Token *tok) {
-  if (IsColon(*tok->end)) {
-    tok->type = cdbc_COLON;
-    tok->end++;
-  }
-  return tok->beg != tok->end;
+  tok->type = cdbc_COLON;
+  tok->end++;
+  return 1;
 }
 
 static int LexCommaTok(struct Token *tok) {
-  if (IsComma(*tok->end)) {
-    tok->type = cdbc_COMMA;
-    tok->end++;
-  }
-  return tok->beg != tok->end;
+  tok->type = cdbc_COMMA;
+  tok->end++;
+  return 1;
 }
 
 static int LexSemicolonTok(struct Token *tok) {
-  if (IsSemicolon(*tok->end)) {
-    tok->type = cdbc_SEMICOLON;
-    tok->end++;
-  }
-  return tok->beg != tok->end;
+  tok->type = cdbc_SEMICOLON;
+  tok->end++;
+  return 1;
 }
 
 static int LexORTok(struct Token *tok) {
-  if (IsOr(*tok->end)) {
-    tok->type = cdbc_OR;
-    tok->end++;
-  }
-  return tok->beg != tok->end;
+  tok->type = cdbc_OR;
+  tok->end++;
+  return 1;
 }
 
 static int LexATTok(struct Token *tok) {
-  if (IsAT(*tok->end)) {
-    tok->type = cdbc_AT;
-    tok->end++;
-  }
-  return tok->beg != tok->end;
+  tok->type = cdbc_AT;
+  tok->end++;
+  return 1;
 }
 
 static int LexBOTok(struct Token *tok) {
-  if (IsBO(*tok->end)) {
-    tok->type = cdbc_BO;
-    tok->end++;
-  }
-  return tok->beg != tok->end;
+  tok->type = cdbc_BO;
+  tok->end++;
+  return 1;
 }
 
 static int LexBCTok(struct Token *tok) {
-  if (IsBC(*tok->end)) {
-    tok->type = cdbc_BC;
-    tok->end++;
-  }
-  return tok->beg != tok->end;
+  tok->type = cdbc_BC;
+  tok->end++;
+  return 1;
 }
 
 static int LexSBOTok(struct Token *tok) {
-  if (IsSBO(*tok->end)) {
-    tok->type = cdbc_SBO;
-    tok->end++;
-  }
-  return tok->beg != tok->end;
+  tok->type = cdbc_SBO;
+  tok->end++;
+  return 1;
 }
 
 static int LexSBCTok(struct Token *tok) {
-  if (IsSBC(*tok->end)) {
-    tok->type = cdbc_SBC;
-    tok->end++;
-  }
-  return tok->beg != tok->end;
+  tok->type = cdbc_SBC;
+  tok->end++;
+  return 1;
 }
 
 static int LexCBOTok(struct Token *tok) {
-  if (IsCBO(*tok->end)) {
-    tok->type = cdbc_CBO;
-    tok->end++;
-  }
-  return tok->beg != tok->end;
+  tok->type = cdbc_CBO;
+  tok->end++;
+  return 1;
 }
 
 static int LexCBCTok(struct Token *tok) {
-  if (IsCBC(*tok->end)) {
-    tok->type = cdbc_CBC;
-    tok->end++;
-  }
-  return tok->beg != tok->end;
+  tok->type = cdbc_CBC;
+  tok->end++;
+  return 1;
 }
 
 static int LexPlusTok(struct Token *tok) {
-  if (IsPlus(*tok->end)) {
-    tok->type = cdbc_PLUS;
-    tok->end++;
-  }
-  return tok->beg != tok->end;
+  tok->type = cdbc_PLUS;
+  tok->end++;
+  return 1;
 }
 
 static int LexMinusTok(struct Token *tok) {
@@ -239,17 +215,12 @@ static int LexMinusTok(struct Token *tok) {
 }
 
 static int LexEOITok(struct Token *tok) {
-  if (IsEOI(*tok->end)) {
-    tok->end++;
-    tok->type = cdbc_EOI;
-  }
-  return tok->beg != tok->end;
+  tok->end++;
+  tok->type = cdbc_EOI;
+  return 1;
 }
 
 static int LexQuotedStrTok(struct Token *tok) {
-  if (!IsDoubleQuote(*tok->end)) {
-    return 0;
-  }
   tok->type = cdbc_QUOTED_STR;
   tok->end++;
   while (!IsEOI(*tok->end) && !IsDoubleQuote(*tok->end)) {
@@ -267,13 +238,9 @@ static int LexQuotedStrTok(struct Token *tok) {
 
 #define CREATE_LEX_DBC_TOK(STR)                                                \
   static int Lexcdbc_##STR##Tok(struct Token *tok) {                           \
-    if (strncmp(tok->beg, #STR, sizeof(#STR) - 1) == 0) {                      \
-      if (!IsAlphaNum(tok->beg[sizeof(#STR) - 1])) {                           \
-        tok->type = cdbc_##STR;                                                \
-        tok->end += sizeof(#STR) - 1;                                          \
-      }                                                                        \
-    }                                                                          \
-    return tok->beg != tok->end;                                               \
+    tok->type = cdbc_##STR;                                                    \
+    tok->end += sizeof(#STR) - 1;                                              \
+    return 1;                                                                  \
   }
 
 #define EXPECT(ctx, token_type)                                                \
@@ -299,7 +266,7 @@ static int LexQuotedStrTok(struct Token *tok) {
 
 #define EXPECT_QUOTED_STRING(CTX, DST)                                         \
   EXPECT_PEEK(CTX, cdbc_QUOTED_STR);                                           \
-  DST = malloc(CurTokQuotedStringLen(CTX));                                    \
+  DST = malloc(CurTokQuotedStringLen(CTX) + 1);                                \
   memcpy(DST, CurTokBeg(CTX) + 1, CurTokQuotedStringLen(CTX));                 \
   DST[CurTokQuotedStringLen(CTX)] = '\0';                                      \
   ConsumeTok(CTX);
@@ -341,71 +308,244 @@ CREATE_LEX_DBC_TOK(NS_)
 CREATE_LEX_DBC_TOK(BU_)
 CREATE_LEX_DBC_TOK(EV_)
 
+#define TOKCMP(CUR, TOK)                                                       \
+  (strncmp((CUR), TOK, sizeof(TOK) - 1) == 0 &&                                \
+   !IsAlphaNum((CUR)[sizeof(TOK) - 1]))
+
 static int LexNextTok(struct parse_ctx *ctx) {
   typedef int (*lexf_t)(struct Token *tok);
   static const lexf_t lexf[] = {
-      LexColonTok,
-      LexSemicolonTok,
-      LexCommaTok,
-      LexEOITok,
       LexIntTok,
       LexHexTok,
       LexFloatTok,
-      LexQuotedStrTok,
-      LexORTok,
-      LexATTok,
-      LexBOTok,
-      LexBCTok,
-      LexSBOTok,
-      LexSBCTok,
-      LexCBOTok,
-      LexCBCTok,
-      LexPlusTok,
-      LexMinusTok,
-      LexEOITok,
-      Lexcdbc_SIGTYPE_VALTYPE_Tok,
-      Lexcdbc_BA_DEF_DEF_REL_Tok,
-      Lexcdbc_BA_DEF_SGTYPE_Tok,
-      Lexcdbc_SIG_TYPE_REF_Tok,
-      Lexcdbc_ENVVAR_DATA_Tok,
-      Lexcdbc_SIG_VALTYPE_Tok,
-      Lexcdbc_SG_MUL_VAL_Tok,
-      Lexcdbc_BA_DEF_DEF_Tok,
-      Lexcdbc_BA_DEF_REL_Tok,
-      Lexcdbc_SGTYPE_VAL_Tok,
-      Lexcdbc_VAL_TABLE_Tok,
-      Lexcdbc_BA_SGTYPE_Tok,
-      Lexcdbc_SIG_GROUP_Tok,
-      Lexcdbc_BU_SG_REL_Tok,
-      Lexcdbc_BU_EV_REL_Tok,
-      Lexcdbc_BU_BO_REL_Tok,
-      Lexcdbc_BO_TX_BU_Tok,
-      Lexcdbc_NS_DESC_Tok,
-      Lexcdbc_CAT_DEF_Tok,
-      Lexcdbc_EV_DATA_Tok,
-      Lexcdbc_BA_REL_Tok,
-      Lexcdbc_SGTYPE_Tok,
-      Lexcdbc_BA_DEF_Tok,
-      Lexcdbc_VERSIONTok,
-      Lexcdbc_FILTERTok,
-      Lexcdbc_DEF_Tok,
-      Lexcdbc_VAL_Tok,
-      Lexcdbc_CAT_Tok,
-      Lexcdbc_BA_Tok,
-      Lexcdbc_BO_Tok,
-      Lexcdbc_CM_Tok,
-      Lexcdbc_SG_Tok,
-      Lexcdbc_BS_Tok,
+
       Lexcdbc_NS_Tok,
-      Lexcdbc_BU_Tok,
-      Lexcdbc_EV_Tok,
+      Lexcdbc_NS_DESC_Tok,
+
+      Lexcdbc_SIGTYPE_VALTYPE_Tok,
+      Lexcdbc_SIG_TYPE_REF_Tok,
+      Lexcdbc_SIG_VALTYPE_Tok,
+      Lexcdbc_SIG_GROUP_Tok,
+      Lexcdbc_SG_Tok,
+      Lexcdbc_SG_MUL_VAL_Tok,
+      Lexcdbc_SGTYPE_VAL_Tok,
+      Lexcdbc_SGTYPE_Tok,
+
+      Lexcdbc_VAL_Tok,
+      Lexcdbc_VAL_TABLE_Tok,
+      Lexcdbc_VERSIONTok,
+
       LexIdentTok,
   };
-  for (const lexf_t *f = lexf; f != lexf + (sizeof(lexf) / sizeof(lexf_t));
-       f++) {
-    ctx->in.nexttok->end = ctx->in.nexttok->beg;
-    if ((*f)(ctx->in.nexttok)) {
-      return 1;
+  struct Token *ntok = ctx->in.nexttok;
+  ntok->end = ntok->beg;
+  switch (ntok->beg[0]) {
+  case ':':
+    return LexColonTok(ntok);
+  case ';':
+    return LexSemicolonTok(ntok);
+  case ',':
+    return LexCommaTok(ntok);
+  case '\0':
+    return LexEOITok(ntok);
+  case '"':
+    return LexQuotedStrTok(ntok);
+  case '|':
+    return LexORTok(ntok);
+  case '@':
+    return LexATTok(ntok);
+  case '(':
+    return LexBOTok(ntok);
+  case ')':
+    return LexBCTok(ntok);
+  case '[':
+    return LexSBOTok(ntok);
+  case ']':
+    return LexSBCTok(ntok);
+  case '{':
+    return LexCBOTok(ntok);
+  case '}':
+    return LexCBCTok(ntok);
+  case '+':
+    return LexPlusTok(ntok);
+  case '-':
+    return LexMinusTok(ntok);
+  // B*
+  case 'B':
+    switch (ntok->beg[1]) {
+    // BA*
+    case 'A':
+      // BA_*
+      if (ntok->beg[2] == '_') {
+        // BA_
+        if (!IsAlphaNum(ntok->beg[3])) {
+          return Lexcdbc_BA_Tok(ntok);
+          // BA_*
+        } else {
+          switch (ntok->beg[3]) {
+          // BA_D*
+          case 'D':
+            // BA_DEF_*
+            if (TOKCMP(&ntok->beg[4], "EF_")) {
+              // BA_DEF_
+              if (!IsAlphaNum(ntok->beg[7])) {
+                return Lexcdbc_BA_DEF_Tok(ntok);
+                // BA_DEF_*
+              } else {
+                switch (ntok->beg[7]) {
+                // BA_DEF_D*
+                case 'D':
+                  if (TOKCMP(&ntok->beg[8], "EF_")) {
+                    return Lexcdbc_BA_DEF_DEF_Tok(ntok);
+                  } else if (TOKCMP(&ntok->beg[8], "EF_REL_")) {
+                    return Lexcdbc_BA_DEF_DEF_REL_Tok(ntok);
+                  }
+                  break;
+                // BA_DEF_R*
+                case 'R':
+                  // BA_DEF_REL_
+                  if (TOKCMP(&ntok->beg[8], "EL_")) {
+                    return Lexcdbc_BA_REL_Tok(ntok);
+                  }
+                  break;
+                // BA_DEF_S*
+                case 'S':
+                  // BA_DEF_SGTYPE_
+                  if (TOKCMP(&ntok->beg[8], "GTYPE_")) {
+                    return Lexcdbc_BA_DEF_SGTYPE_Tok(ntok);
+                  }
+                  break;
+                }
+              }
+            }
+            break;
+          // BA_R*
+          case 'R':
+            // BA_REL_
+            if (TOKCMP(&ntok->beg[4], "EL_")) {
+              return Lexcdbc_BA_REL_Tok(ntok);
+            }
+            break;
+          }
+        }
+      }
+      break;
+    // BU*
+    case 'U':
+      // BU_*
+      if (ntok->beg[2] == '_') {
+        // BU_
+        if (!IsAlphaNum(ntok->beg[3])) {
+          return Lexcdbc_BU_Tok(ntok);
+          // BU_*
+        } else {
+          switch (ntok->beg[3]) {
+          // BU_B*
+          case 'B':
+            // BU_BO_REL_
+            if (TOKCMP(&ntok->beg[4], "O_REL_")) {
+              return Lexcdbc_BU_BO_REL_Tok(ntok);
+            }
+            break;
+          // BU_E*
+          case 'E':
+            // BU_EV_REL_
+            if (TOKCMP(&ntok->beg[4], "V_REL_")) {
+              return Lexcdbc_BU_EV_REL_Tok(ntok);
+            }
+            break;
+          // BU_S*
+          case 'S':
+            // BU_SG_REL_
+            if (TOKCMP(&ntok->beg[4], "G_REL_")) {
+              return Lexcdbc_BU_SG_REL_Tok(ntok);
+            }
+            break;
+          }
+        }
+      }
+      break;
+    // BO*
+    case 'O':
+      // BO_*
+      if (ntok->beg[2] == '_') {
+        // BO_
+        if (!IsAlphaNum(ntok->beg[3])) {
+          return Lexcdbc_BO_Tok(ntok);
+          // BO_TX_BU_
+        } else if (TOKCMP(&ntok->beg[3], "TX_BU_")) {
+          return Lexcdbc_BO_TX_BU_Tok(ntok);
+        }
+      }
+      break;
+    // BS*
+    case 'S':
+      // BS_
+      if (ntok->beg[2] == '_' && !IsAlphaNum(ntok->beg[3])) {
+        return Lexcdbc_BS_Tok(ntok);
+      }
+      break;
+    }
+  // C*
+  case 'C':
+    switch (ntok->beg[1]) {
+      // CA*
+    case 'A':
+      // CAT_*
+      if (ntok->beg[2] == 'T' && ntok->beg[3] == '_') {
+        // CAT_
+        if (!IsAlphaNum(ntok->beg[4])) {
+          return Lexcdbc_CAT_Tok(ntok);
+          // CAT_DEF_
+        } else if (TOKCMP(&ntok->beg[4], "DEF_")) {
+          return Lexcdbc_CAT_DEF_Tok(ntok);
+        }
+      }
+      break;
+      // CM*
+    case 'M':
+      // CM_
+      if (ntok->beg[2] == '_' && !IsAlphaNum(ntok->beg[3])) {
+        return Lexcdbc_CM_Tok(ntok);
+      }
+      break;
+    }
+    break;
+  // D*
+  case 'D':
+    // DEF_
+    if (TOKCMP(&ntok->beg[1], "EF_")) {
+      return Lexcdbc_DEF_Tok(ntok);
+    }
+    // E*
+  case 'E':
+    switch (ntok->beg[1]) {
+      // EN*
+    case 'N':
+      // ENVVAR_DATA_
+      if (TOKCMP(&ntok->beg[2], "VVAR_DATA_")) {
+        return Lexcdbc_ENVVAR_DATA_Tok(ntok);
+      }
+      break;
+      // EV*
+    case 'V':
+      // EV_*
+      if (ntok->beg[2] == '_') {
+        // EV_
+        if (!IsAlphaNum(ntok->beg[3])) {
+          return Lexcdbc_EV_Tok(ntok);
+          // EV_DATA_
+        } else if (TOKCMP(&ntok->beg[3], "DATA_")) {
+          return Lexcdbc_EV_DATA_Tok(ntok);
+        }
+      }
+      break;
+    }
+    // F*
+  case 'F':
+    // FILTER
+    if (TOKCMP(&ntok->beg[1], "ILTER")) {
+      return Lexcdbc_FILTERTok(ntok);
     }
   }
   return 0;
@@ -715,24 +855,26 @@ static int _ParseIdent(struct parse_ctx *ctx, char *ident) {
 }
 
 static int ParseNode(struct parse_ctx *ctx, struct cdbc_node *node) {
+  memset(node, 0, sizeof(struct cdbc_node));
   EXPECT_IDENT(ctx, node->name);
   return cdbc_OK;
 }
 
 static int ParseVERSION(struct parse_ctx *ctx, struct cdbc_version *version) {
+  memset(version, 0, sizeof(struct cdbc_version));
   EXPECT(ctx, cdbc_VERSION);
-  EXPECT_QUOTED_STRING(ctx, version->version);
+  EXPECT_QUOTED_STRING(ctx, version->str);
   return cdbc_OK;
 }
 
 static int ParseNS_(struct parse_ctx *ctx, int32_t *ns) {
   int32_t n;
 
+  memset(ns, 0, sizeof(int32_t));
   EXPECT(ctx, cdbc_NS_);
   EXPECT(ctx, cdbc_COLON);
-  *ns = 0;
-  while ((n = IsNewSymbolTok(CurTokType(ctx))) &&
-         (IsNewSymbolTok(NextTokType(ctx)) || NextTokType(ctx) == cdbc_EOI)) {
+  while (*(CurTokBeg(ctx) - 1) != '\n' &&
+         (n = IsNewSymbolTok(CurTokType(ctx)))) {
     *ns |= n;
     ConsumeTok(ctx);
   }
@@ -740,6 +882,7 @@ static int ParseNS_(struct parse_ctx *ctx, int32_t *ns) {
 }
 
 static int ParseBS_(struct parse_ctx *ctx, struct cdbc_bit_timing *bt) {
+  memset(bt, 0, sizeof(struct cdbc_bit_timing));
   bt->valid = 0;
   EXPECT(ctx, cdbc_BS_);
   EXPECT(ctx, cdbc_COLON);
@@ -755,6 +898,7 @@ static int ParseBS_(struct parse_ctx *ctx, struct cdbc_bit_timing *bt) {
 }
 
 static int ParseBU_(struct parse_ctx *ctx, struct cdbc_bu_nodes *bu_nodes) {
+  memset(bu_nodes, 0, sizeof(struct cdbc_bu_nodes));
   EXPECT(ctx, cdbc_BU_);
   EXPECT(ctx, cdbc_COLON);
   VEC_INIT(bu_nodes->num_nodes, bu_nodes->nodes);
@@ -769,6 +913,7 @@ static int ParseBU_(struct parse_ctx *ctx, struct cdbc_bu_nodes *bu_nodes) {
 static int
 ParseValueEncodingDescription(struct parse_ctx *ctx,
                               struct cdbc_value_encoding_description *vdesc) {
+  memset(vdesc, 0, sizeof(struct cdbc_value_encoding_description));
   EXPECT_PARSE(ctx, ParseUnsignedInteger64, &vdesc->value);
   EXPECT_QUOTED_STRING(ctx, vdesc->desc);
   return cdbc_OK;
@@ -777,6 +922,7 @@ ParseValueEncodingDescription(struct parse_ctx *ctx,
 static int ParseVAL_TABLE_(struct parse_ctx *ctx,
                            struct cdbc_value_table *vtab) {
 
+  memset(vtab, 0, sizeof(struct cdbc_value_table));
   EXPECT(ctx, cdbc_VAL_TABLE_);
   EXPECT_IDENT(ctx, vtab->name);
   VEC_INIT(vtab->num_valdescs, vtab->valdescs);
@@ -793,6 +939,7 @@ static int ParseVAL_TABLE_(struct parse_ctx *ctx,
 static int ParseSG_(struct parse_ctx *ctx, struct cdbc_signal *sig);
 
 static int ParseBO_(struct parse_ctx *ctx, struct cdbc_message *msg) {
+  memset(msg, 0, sizeof(struct cdbc_message));
   EXPECT(ctx, cdbc_BO_);
   EXPECT_PARSE(ctx, ParseUnsignedInteger32, &msg->id);
   EXPECT_IDENT(ctx, msg->name);
@@ -811,8 +958,10 @@ static int ParseBO_(struct parse_ctx *ctx, struct cdbc_message *msg) {
 }
 
 static int ParseSG_(struct parse_ctx *ctx, struct cdbc_signal *sig) {
+  memset(sig, 0, sizeof(struct cdbc_signal));
   EXPECT(ctx, cdbc_SG_);
   EXPECT_IDENT(ctx, sig->name);
+  sig->mux_indicator = '\0';
   if (CurTokType(ctx) == cdbc_IDENT) {
     size_t len = CurTokEnd(ctx) - CurTokBeg(ctx);
     if (len == 1 && *CurTokBeg(ctx) == 'M') {
@@ -915,6 +1064,7 @@ static int ParseEV_(struct parse_ctx *ctx,
 static int
 ParseENVVAR_DATA_(struct parse_ctx *ctx,
                   struct cdbc_environment_variable_data *env_var_data) {
+  memset(env_var_data, 0, sizeof(struct cdbc_environment_variable_data));
   EXPECT(ctx, cdbc_ENVVAR_DATA_);
   EXPECT_IDENT(ctx, env_var_data->name);
   EXPECT(ctx, cdbc_COLON);
@@ -924,6 +1074,7 @@ ParseENVVAR_DATA_(struct parse_ctx *ctx,
 }
 
 static int ParseSGTYPE_(struct parse_ctx *ctx, struct cdbc_sgtype *sgtype) {
+  memset(sgtype, 0, sizeof(struct cdbc_sgtype));
   EXPECT(ctx, cdbc_SGTYPE_);
   EXPECT_IDENT(ctx, sgtype->name);
   EXPECT(ctx, cdbc_COLON);
@@ -950,6 +1101,7 @@ static int ParseSGTYPE_(struct parse_ctx *ctx, struct cdbc_sgtype *sgtype) {
 }
 
 static int ParseCM_(struct parse_ctx *ctx, struct cdbc_comment *comment) {
+  memset(comment, 0, sizeof(struct cdbc_comment));
   EXPECT(ctx, cdbc_CM_);
   switch (CurTokType(ctx)) {
   case cdbc_QUOTED_STR:
@@ -986,6 +1138,7 @@ static int ParseCM_(struct parse_ctx *ctx, struct cdbc_comment *comment) {
 
 static int ParseObjectType(struct parse_ctx *ctx,
                            enum cdbc_object_type *object_type) {
+  memset(object_type, 0, sizeof(enum cdbc_object_type));
   switch (CurTokType(ctx)) {
   case cdbc_BU_:
     *object_type = cdbc_object_type_BU_;
@@ -1006,13 +1159,15 @@ static int ParseObjectType(struct parse_ctx *ctx,
 }
 
 static int ParseValueTypeVariantEnum(struct parse_ctx *ctx,
-                                     struct value_type_enum *e) {
+                                     struct cdbc_value_type_enum *e) {
+  memset(e, 0, sizeof(struct cdbc_value_type_enum));
   EXPECT_QUOTED_STRING(ctx, e->value)
   return cdbc_OK;
 }
 
 static int ParseValueTypeVariant(struct parse_ctx *ctx,
                                  struct cdbc_value_type_variant *value_type) {
+  memset(value_type, 0, sizeof(struct cdbc_value_type_variant));
   char lit[7] = {0};
   EXPECT_PARSE(ctx, _ParseIdent, lit);
   if (strcmp(lit, "INT") == 0) {
@@ -1046,6 +1201,7 @@ static int ParseValueTypeVariant(struct parse_ctx *ctx,
 
 static int ParseBA_DEF_(struct parse_ctx *ctx,
                         struct cdbc_attribute_definition *attr_def) {
+  memset(attr_def, 0, sizeof(struct cdbc_attribute_definition));
   EXPECT(ctx, cdbc_BA_DEF_);
   EXPECT_PARSE(ctx, ParseObjectType, &attr_def->object_type);
   EXPECT_IDENT(ctx, attr_def->name);
@@ -1056,6 +1212,7 @@ static int ParseBA_DEF_(struct parse_ctx *ctx,
 static int
 ParseAttributeValue(struct parse_ctx *ctx,
                     struct cdbc_attribute_value_variant *attr_value) {
+  memset(attr_value, 0, sizeof(struct cdbc_attribute_value_variant));
   if (ParseSignedInteger64(ctx, &attr_value->i64) == cdbc_OK) {
     attr_value->choice = cdbc_attribute_value_type_int;
     return cdbc_OK;
@@ -1072,6 +1229,7 @@ ParseAttributeValue(struct parse_ctx *ctx,
 
 static int ParseBA_DEF_DEF_REL_(struct parse_ctx *ctx,
                                 struct cdbc_attribute_default *attr_def) {
+  memset(attr_def, 0, sizeof(struct cdbc_attribute_default));
   if (CurTokType(ctx) != cdbc_BA_DEF_DEF_REL_ &&
       CurTokType(ctx) != cdbc_BA_DEF_DEF_) {
     return -CurTokType(ctx);
@@ -1085,6 +1243,7 @@ static int ParseBA_DEF_DEF_REL_(struct parse_ctx *ctx,
 
 static int ParseBA_(struct parse_ctx *ctx,
                     struct cdbc_attribute_ent *attr_ent) {
+  memset(attr_ent, 0, sizeof(struct cdbc_attribute_ent));
   EXPECT(ctx, cdbc_BA_);
   EXPECT_IDENT(ctx, attr_ent->attr.name);
   switch (CurTokType(ctx)) {
@@ -1119,6 +1278,7 @@ static int ParseBA_(struct parse_ctx *ctx,
 
 static int ParseVAL_(struct parse_ctx *ctx,
                      struct cdbc_value_description *val_desc) {
+  memset(val_desc, 0, sizeof(struct cdbc_value_description));
   EXPECT(ctx, cdbc_VAL_);
   if (ParseUnsignedInteger32(ctx, &val_desc->sig.id) == cdbc_OK) {
     val_desc->choice = cdbc_value_description_type_signal;
@@ -1147,12 +1307,14 @@ static int ParseVAL_(struct parse_ctx *ctx,
 
 static int ParseSignalName(struct parse_ctx *ctx,
                            struct cdbc_signal_name *sig_name) {
+  memset(sig_name, 0, sizeof(struct cdbc_signal_name));
   EXPECT_IDENT(ctx, sig_name->name);
   return cdbc_OK;
 }
 
 static int ParseSIG_GROUP_(struct parse_ctx *ctx,
                            struct cdbc_sig_group *sig_group) {
+  memset(sig_group, 0, sizeof(struct cdbc_sig_group));
   EXPECT(ctx, cdbc_SIG_GROUP_);
   EXPECT_PARSE(ctx, ParseUnsignedInteger32, &sig_group->msg_id);
   EXPECT_IDENT(ctx, sig_group->name);
@@ -1171,6 +1333,7 @@ static int ParseSIG_GROUP_(struct parse_ctx *ctx,
 
 static int ParseSIG_VALTYPE_(struct parse_ctx *ctx,
                              struct cdbc_sig_valtype *sig_valtype) {
+  memset(sig_valtype, 0, sizeof(struct cdbc_sig_valtype));
   EXPECT(ctx, cdbc_SIG_VALTYPE_);
   EXPECT_PARSE(ctx, ParseUnsignedInteger32, &sig_valtype->msg_id);
   EXPECT_IDENT(ctx, sig_valtype->sig_name);
@@ -1181,6 +1344,7 @@ static int ParseSIG_VALTYPE_(struct parse_ctx *ctx,
 }
 
 static int ParseRange(struct parse_ctx *ctx, struct cdbc_range *range) {
+  memset(range, 0, sizeof(struct cdbc_range));
   EXPECT_PARSE(ctx, ParseUnsignedInteger32, &range->from);
   if (CurTokType(ctx) == cdbc_INTEGER && *CurTokBeg(ctx) == '-') {
     int64_t tmp;
@@ -1195,6 +1359,7 @@ static int ParseRange(struct parse_ctx *ctx, struct cdbc_range *range) {
 
 static int ParseSG_MUL_VAL_(struct parse_ctx *ctx,
                             struct cdbc_signal_multiplexer_value *sig_mux) {
+  memset(sig_mux, 0, sizeof(struct cdbc_signal_multiplexer_value));
   EXPECT(ctx, cdbc_SG_MUL_VAL_);
   EXPECT_PARSE(ctx, ParseUnsignedInteger32, &sig_mux->msg_id);
   EXPECT_IDENT(ctx, sig_mux->sig_name);
@@ -1269,8 +1434,8 @@ static int ParseNetwork(struct parse_ctx *ctx, struct cdbc_network *net) {
   NONE_OR_MANY(ctx, cdbc_BA_DEF_, net->num_attr_definitions,
                net->attr_definitions, ParseBA_DEF_);
 
-  // // Can't use NONE_OR_MANY here, since we want treat cdbc_BA_DEF_DEF_REL_
-  // and
+  // // Can't use NONE_OR_MANY here, since we want treat
+  // cdbc_BA_DEF_DEF_REL_ and
   // // cdbc_BA_DEF_DEF_ the same way
   {
     VEC_INIT(net->num_attr_defaults, net->attr_defaults);
@@ -1306,6 +1471,29 @@ int cdbc_dbc_from_memory(const char *str, struct cdbc_network *net,
   res->res = ParseNetwork(&ctx, net);
   res->lineno = ctx.in.curtok->lineno;
   res->colno = ctx.in.curtok->colno;
+  res->errstr[0] = '\0';
+  if (res->res != cdbc_OK) {
+    const char *tokstr = cdbc_tokstr(res->res);
+    int neg = res->res < 0;
+    if (res->res < 0) {
+      snprintf(res->errstr, sizeof(res->errstr), "%zu:%zu: unexpected %s",
+               res->lineno, res->colno, tokstr ? tokstr : "unkown token");
+    } else if (CurTokType(&ctx) == cdbc_IDENT) {
+      const char *curtok = cdbc_tokstr(CurTokType(&ctx));
+      size_t len = CurTokIdentLen(&ctx);
+      char ident[128] = {0};
+      snprintf(ident, len < sizeof(ident) ? len : sizeof(ident), "%s",
+               CurTokBeg(&ctx));
+      snprintf(res->errstr, sizeof(res->errstr),
+               "%zu:%zu: expected %s, got cdbc_IDENT(%s)", res->lineno,
+               res->colno, tokstr ? tokstr : "unkown token", ident);
+    } else {
+      const char *curtok = cdbc_tokstr(CurTokType(&ctx));
+      snprintf(res->errstr, sizeof(res->errstr), "%zu:%zu: expected %s, got %s",
+               res->lineno, res->colno, tokstr ? tokstr : "unkown token",
+               curtok ? curtok : "unkown token");
+    }
+  }
   return res->res;
 }
 
@@ -1486,6 +1674,10 @@ static void free_signal_multiplexer_value(
 }
 
 void cdbc_dbc_free(struct cdbc_network *net) {
+  free(net->version.str);
+  for (size_t i = 0; i < net->num_bu_nodes; i++) {
+    free_node(&net->bu_nodes[i]);
+  }
   for (size_t i = 0; i < net->num_val_tables; i++) {
     free_value_table(&net->val_tables[i]);
   }
@@ -1528,6 +1720,7 @@ void cdbc_dbc_free(struct cdbc_network *net) {
   for (size_t i = 0; i < net->num_sig_mux_vals; i++) {
     free_signal_multiplexer_value(&net->sig_mux_vals[i]);
   }
+  free(net->bu_nodes);
   free(net->val_tables);
   free(net->msgs);
   free(net->msg_trans);

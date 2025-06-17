@@ -83,6 +83,7 @@ enum cdbc_token_type {
   cdbc_EV_,              /**< EV token */
 
   cdbc_DUMMY_NODE, /**< Pseudo token for error handling only */
+  cdbc_MISSING_QUOTE,
 };
 
 /**
@@ -347,7 +348,7 @@ enum cdbc_attribute_definition_value_type {
 /**
  * @brief Structure representing an enum value within a value type definition.
  */
-struct value_type_enum {
+struct cdbc_value_type_enum {
   char *value; /**< Enum value as a string. */
 };
 
@@ -372,7 +373,7 @@ struct cdbc_value_type_variant {
     } Float;
     struct {
       size_t num_enums;
-      struct value_type_enum *enums; /**< Linked list of enum values. */
+      struct cdbc_value_type_enum *enums; /**< Linked list of enum values. */
     } Enum;
   };
 };
@@ -555,6 +556,7 @@ struct cdbc_result {
   int res;       /**< Result code (0 for success, non-zero for error). */
   size_t lineno; /**< Line number where the result applies. */
   size_t colno;  /**< Column number where the result applies. */
+  char errstr[256];
 };
 
 /**
@@ -569,7 +571,7 @@ struct cdbc_bu_nodes {
  * @brief Structure representing version information.
  */
 struct cdbc_version {
-  char *version; /**< Version string. */
+  char *str; /**< Version string. */
 };
 
 /**
@@ -644,7 +646,7 @@ void cdbc_dbc_free(struct cdbc_network *net);
  * @param code Error code.
  * @return const char* Pointer to a null-terminated error message string.
  */
-const char *cdbc_strerror(int code);
+const char *cdbc_tokstr(int code);
 
 #ifdef __cplusplus
 }

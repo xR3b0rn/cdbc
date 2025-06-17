@@ -3,7 +3,7 @@
 class BO_SG_ : public CdbcTest {};
 
 TEST_F(BO_SG_, NoMsg) {
-  const char *dbc = "VERSION \"\"\nNS_:\nBS_:\nBU_:\n";
+  const char *dbc = "VERSION \"\"\nNS_:\n\nBS_:\nBU_:\n";
   EXPECT_EQ(FromMemory(dbc), cdbc_OK);
   EXPECT_EQ(net.num_msgs, 0);
 }
