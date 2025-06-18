@@ -84,6 +84,7 @@ enum cdbc_token_type {
 
   cdbc_DUMMY_NODE, /**< Pseudo token for error handling only */
   cdbc_MISSING_QUOTE,
+  cdbc_BYTE_ORDER_EXPECTED,
 };
 
 /**
@@ -491,13 +492,13 @@ struct cdbc_value_description {
       char *name;  /**< Signal name. */
       size_t num_descs;
       struct cdbc_value_encoding_description
-          *desc; /**< Linked list of encoding descriptions. */
+          *descs; /**< Linked list of encoding descriptions. */
     } sig;
     struct {
       char *name; /**< Environment variable name. */
       size_t num_descs;
       struct cdbc_value_encoding_description
-          *desc; /**< Linked list of encoding descriptions. */
+          *descs; /**< Linked list of encoding descriptions. */
     } env_var;
   };
 };
