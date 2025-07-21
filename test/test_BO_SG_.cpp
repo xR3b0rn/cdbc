@@ -2,11 +2,6 @@
 
 class BO_SG_ : public CdbcTest {};
 
-static struct cdbc_message nomsg{.id = 0,
-                                 .name = "nomsg",
-                                 .message_size = 0,
-                                 .transmitter = {.name = "trans0"}};
-
 TEST_F(BO_SG_, NoMsg) {
   const char *dbc = "VERSION \"\"\nNS_:\n\nBS_:\nBU_:\n";
   EXPECT_EQ(FromMemory(dbc), cdbc_OK);
