@@ -126,6 +126,11 @@ enum cdbc_new_symbol {
   cdbc_new_symbol_NS_DESC_ = 1 << 27,
 };
 
+struct cdbc_string {
+  size_t len;
+  const char *data;
+};
+
 /**
  * @brief Structure representing bit timing settings.
  */
@@ -287,39 +292,39 @@ struct cdbc_sgtype {
 /**
  * @brief Enumeration of comment types.
  */
-enum cdbc_comment_type {
-  cdbc_comment_type_network, /**< Comment that applies to the network. */
-  cdbc_comment_type_node,    /**< Comment for a specific node. */
-  cdbc_comment_type_message, /**< Comment for a message. */
-  cdbc_comment_type_signal,  /**< Comment for a signal. */
-  cdbc_comment_type_env_var, /**< Comment for an environment variable. */
+enum cdbc_comment_kind {
+  cdbc_comment_kind_network, /**< Comment that applies to the network. */
+  cdbc_comment_kind_node,    /**< Comment for a specific node. */
+  cdbc_comment_kind_message, /**< Comment for a message. */
+  cdbc_comment_kind_signal,  /**< Comment for a signal. */
+  cdbc_comment_kind_env_var, /**< Comment for an environment variable. */
 };
 
 /**
  * @brief Structure representing a comment.
  */
 struct cdbc_comment {
-  enum cdbc_comment_type choice; /**< Type of comment. */
+  enum cdbc_comment_kind kind; /**< Type of comment. */
   union {
     struct {
-      const char *comment; /**< Network comment text. */
+      struct cdbc_string comment; /**< Network comment text. */
     } network;
     struct {
-      const char *node_name; /**< Name of the node for the comment. */
-      const char *comment;   /**< Node comment text. */
+      struct cdbc_string node_name; /**< Name of the node for the comment. */
+      struct cdbc_string comment;   /**< Node comment text. */
     } node;
     struct {
       uint32_t message_id; /**< Message ID for which the comment applies. */
-      const char *comment; /**< Message comment text. */
+      struct cdbc_string comment; /**< Message comment text. */
     } message;
     struct {
-      uint32_t message_id;     /**< Message ID of the signal. */
-      const char *signal_name; /**< Name of the signal. */
-      const char *comment;     /**< Signal comment text. */
+      uint32_t message_id;            /**< Message ID of the signal. */
+      struct cdbc_string signal_name; /**< Name of the signal. */
+      struct cdbc_string comment;     /**< Signal comment text. */
     } signal;
     struct {
-      const char *env_var_name; /**< Environment variable name. */
-      const char *comment;      /**< Environment variable comment text. */
+      struct cdbc_string env_var_name; /**< Environment variable name. */
+      struct cdbc_string comment; /**< Environment variable comment text. */
     } env_var;
   };
 };
@@ -648,6 +653,58 @@ void cdbc_dbc_free(struct cdbc_network *net);
  * @return const char* Pointer to a null-terminated error message string.
  */
 const char *cdbc_tokstr(int code);
+
+struct cdbc_network_callbacks {
+  void (*on_network_begin)(void *ctx);
+  void (*on_version)(void *ctx, struct cdbc_string version);
+  void (*on_ns_begin)(void *ctx);
+  void (*on_ns)(void *ctx, enum cdbc_token_type type);
+  void (*on_ns_end)(void *ctx);
+  void (*on_bs)(void *ctx, int valid, size_t baudrate, size_t btr1,
+                size_t btr2);
+  void (*on_bu_begin)(void *ctx);
+  void (*on_bu_node)(void *ctx, struct cdbc_string node);
+  void (*on_bu_end)(void *ctx);
+  void (*on_val_table_begin)(void *ctx, struct cdbc_string ident);
+  void (*on_val_table_value_encoding_description)(void *ctx, uint64_t value,
+                                                  struct cdbc_string desc);
+  void (*on_val_table_end)(void *ctx);
+  void (*on_bo_begin)(void *ctx, uint32_t id, struct cdbc_string name,
+                      uint8_t size, struct cdbc_string node);
+  void (*on_bo_end)(void *ctx);
+  void (*on_sg_begin)(void *ctx, struct cdbc_string name, char mux_indicator,
+                      uint64_t mux_switch_value, uint64_t start_bit,
+                      uint64_t bit_size, enum cdbc_byte_order byte_order,
+                      enum cdbc_value_type value_type, double factor,
+                      double offset, double minimum, double maximum,
+                      struct cdbc_string unit);
+  void (*on_sg_receiver)(void *ctx, struct cdbc_string receiver);
+  void (*on_sg_end)(void *ctx);
+  void (*on_bo_tx_bu_begin)(void *ctx, uint32_t message_id);
+  void (*on_bo_tx_bu_transmitter)(void *ctx, struct cdbc_string transmitter);
+  void (*on_bo_tx_bu_end)(void *ctx);
+  void (*on_ev_begin)(void *ctx, struct cdbc_string name,
+                      enum cdbc_env_var_type type, double minimum,
+                      double maximum, struct cdbc_string unit, double init_val);
+  void (*on_ev_access_node)(void *ctx, struct cdbc_string access_node);
+  void (*on_ev_end)(void *ctx);
+  void (*on_envvar_data)(void *ctx, struct cdbc_string name, uint64_t size);
+  void (*on_sgtype)(void *ctx, struct cdbc_string name, uint64_t bit_size,
+                    enum cdbc_byte_order byte_order,
+                    enum cdbc_value_type value_type, double factor,
+                    double offset, double minimum, double maximum,
+                    double default_value, struct cdbc_string unit,
+                    struct cdbc_string table_name);
+  void (*on_cm_network)(void *ctx, struct cdbc_string comment);
+  void (*on_cm_node)(void *ctx, struct cdbc_string node,
+                     struct cdbc_string comment);
+  void (*on_cm_message)(void *ctx, uint32_t id, struct cdbc_string comment);
+  void (*on_cm_signal)(void *ctx, uint32_t id, struct cdbc_string name,
+                       struct cdbc_string comment);
+  void (*on_cm_env_var)(void *ctx, struct cdbc_string name,
+                        struct cdbc_string comment);
+  void (*on_network_end)(void *ctx);
+};
 
 #ifdef __cplusplus
 }
