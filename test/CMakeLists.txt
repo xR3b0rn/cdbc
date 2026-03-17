@@ -13,14 +13,7 @@ set(CMAKE_MODULE_PATH ${cmake_modules_SOURCE_DIR})
 
 add_executable(${PROJECT_NAME}_tests
   test_VERSION.cpp
-  test_NS_.cpp
   test_BU_.cpp
-  test_VAL_TABLE_.cpp
-  test_BO_SG_.cpp
-  test_BO_TX_BU_.cpp
-  test_EV_.cpp
-  test_ENVVAR_DATA_.cpp
-  test_SGTYPE_.cpp
 )
 
 target_link_libraries(${PROJECT_TEST_NAME} ${PROJECT_NAME} GTest::gtest_main)

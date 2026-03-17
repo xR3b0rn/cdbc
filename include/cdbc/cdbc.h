@@ -628,6 +628,8 @@ struct cdbc_network {
       *sig_mux_vals; /**< Linked list of signal multiplexer values. */
 };
 
+struct cdbc_network_callbacks;
+
 /**
  * @brief Parses DBC data from a memory buffer.
  *
@@ -636,7 +638,8 @@ struct cdbc_network {
  * @param res Pointer to the result structure to store parse details.
  * @return int 0 on success, non-zero error code on failure.
  */
-int cdbc_dbc_from_memory(const char *str, struct cdbc_network *net,
+int cdbc_dbc_from_memory(const char *str, void *data,
+                         struct cdbc_network_callbacks *cbs,
                          struct cdbc_result *res);
 
 /**
@@ -663,11 +666,11 @@ struct cdbc_network_callbacks {
   void (*on_bs)(void *ctx, int valid, size_t baudrate, size_t btr1,
                 size_t btr2);
   void (*on_bu_begin)(void *ctx);
-  void (*on_bu_node)(void *ctx, struct cdbc_string node);
+  void (*on_node)(void *ctx, struct cdbc_string node);
   void (*on_bu_end)(void *ctx);
   void (*on_val_table_begin)(void *ctx, struct cdbc_string ident);
-  void (*on_val_table_value_encoding_description)(void *ctx, uint64_t value,
-                                                  struct cdbc_string desc);
+  void (*on_value_encoding_description)(void *ctx, uint64_t value,
+                                        struct cdbc_string desc);
   void (*on_val_table_end)(void *ctx);
   void (*on_bo_begin)(void *ctx, uint32_t id, struct cdbc_string name,
                       uint8_t size, struct cdbc_string node);
@@ -703,6 +706,48 @@ struct cdbc_network_callbacks {
                        struct cdbc_string comment);
   void (*on_cm_env_var)(void *ctx, struct cdbc_string name,
                         struct cdbc_string comment);
+  void (*on_ba_def_begin)(void *ctx, enum cdbc_object_type object_type,
+                          struct cdbc_string name);
+  void (*on_value_type_variant_int)(void *ctx, int64_t minimum,
+                                    int64_t maximum);
+  void (*on_value_type_variant_hex)(void *ctx, int64_t minimum,
+                                    int64_t maximum);
+  void (*on_value_type_variant_float)(void *ctx, double minimum,
+                                      double maximum);
+  void (*on_value_type_variant_string)(void *ctx);
+  void (*on_value_type_variant_enum_begin)(void *ctx);
+  void (*on_value_type_variant_enum)(void *ctx, struct cdbc_string enum_);
+  void (*on_value_type_variant_enum_end)(void *ctx);
+  void (*on_attribute_value_int)(void *ctx, int64_t value);
+  void (*on_attribute_value_double)(void *ctx, double value);
+  void (*on_attribute_value_string)(void *ctx, struct cdbc_string value);
+  void (*on_ba_def_end)(void *ctx);
+  void (*on_ba_def_def_rel_begin)(void *ctx, struct cdbc_string name);
+  void (*on_ba_def_def_rel_end)(void *ctx);
+  void (*on_ba_begin_network)(void *ctx, struct cdbc_string name);
+  void (*on_ba_end_network)(void *ctx);
+  void (*on_ba_begin_node)(void *ctx, struct cdbc_string name,
+                           struct cdbc_string node_name);
+  void (*on_ba_end_node)(void *ctx);
+  void (*on_ba_begin_message)(void *ctx, struct cdbc_string name, uint32_t id);
+  void (*on_ba_end_message)(void *ctx);
+  void (*on_ba_begin_signal)(void *ctx, struct cdbc_string name, uint32_t id,
+                             struct cdbc_string sig_name);
+  void (*on_ba_end_signal)(void *ctx);
+  void (*on_ba_begin_env_var)(void *ctx, struct cdbc_string name,
+                              struct cdbc_string env_var_name);
+  void (*on_val_begin_signal)(void *ctx, uint32_t id, struct cdbc_string name);
+  void (*on_val_end_signal)(void *ctx);
+  void (*on_val_begin_env_var)(void *ctx, struct cdbc_string name);
+  void (*on_val_end_env_var)(void *ctx);
+  void (*on_ba_end_env_var)(void *ctx);
+  void (*on_sig_group_begin)(void *ctx, uint32_t id, struct cdbc_string name,
+                             uint64_t reps);
+  void (*on_signal_name)(void *ctx, struct cdbc_string name);
+  void (*on_sig_group_end)(void *ctx);
+  void (*on_sig_valtype)(void *ctx, uint32_t id, struct cdbc_string sig_name,
+                         uint64_t value);
+  void (*on_range)(void *ctx, uint32_t from, uint32_t to);
   void (*on_network_end)(void *ctx);
 };
 

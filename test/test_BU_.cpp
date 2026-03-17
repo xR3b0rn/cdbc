@@ -1,6 +1,26 @@
+#include <stack>
+
 #include "CdbcTest.h"
 
 class BU_ : public CdbcTest {};
+
+struct BuCtx {
+  std::vector<std::string_view> nodes;
+};
+
+struct NetCtx {
+  BuCtx bu;
+  void *cur_ctx;
+};
+
+void on_bu_begin(void *ctx) {}
+
+void on_node(void *ctx, cdbc_string name) {}
+
+void on_bu_end(void *ctx) {}
+
+static cdbc_network_callbacks cbs = {
+    .on_bu_begin = on_bu_begin, .on_node = on_node, .on_bu_end = on_bu_end};
 
 TEST_F(BU_, Single) {
   const char *dbc = "VERSION \"\"\nNS_:\nBS_:\nBU_: asdf";

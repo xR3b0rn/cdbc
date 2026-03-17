@@ -12,8 +12,6 @@ option(BUILD_TESTS ON)
 add_library(${PROJECT_NAME} SHARED ""
   src/cdbc.c
   src/cdbc_error.c
-  src/cdbc_cmp.c
-  src/cdbc_free.c
 )
 
 if(${CDBC_BUILD_TESTS})
