@@ -6,11 +6,17 @@ using namespace std::literals;
 
 class VERSION : public CdbcTest {};
 
+void on_network_before_version(void *network_ctx, void **version_ctx) {
+  *version_ctx = network_ctx;
+}
+
 void on_version(void *ctx, struct cdbc_string version) {
   *static_cast<cdbc_string *>(ctx) = version;
 }
 
-static struct cdbc_network_callbacks cbs{.on_version = on_version};
+static struct cdbc_network_callbacks cbs{.on_network_before_version =
+                                             on_network_before_version,
+                                         .on_version = on_version};
 
 TEST_F(VERSION, Simple) {
   const char *dbc = "VERSION \"1.0.0\"\n";
