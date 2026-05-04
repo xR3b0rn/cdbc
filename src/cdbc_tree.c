@@ -2,61 +2,60 @@
 
 #define DEFCTX(TYPE, DATA) TYPE *ctx = (TYPE *)DATA
 
-static void on_init_network(void *network_ctx) {
+static void init_network(void *network_ctx) {
   DEFCTX(struct cdbc_network, network_ctx);
   memset(ctx, 0, sizeof(*ctx));
 }
 
-static void on_network_before_version(void *network_ctx, void **version_ctx) {
+static void *network_get_version_ctx(void *network_ctx) {
   DEFCTX(struct cdbc_network, network_ctx);
-  *version_ctx = &ctx->version;
+  return &ctx->version;
 }
 
-static void on_network_before_ns(void *network_ctx, void **ns_ctx) {
+static void *network_get_ns_ctx(void *network_ctx) {
   DEFCTX(struct cdbc_network, network_ctx);
-  *ns_ctx = &ctx->new_symbols;
+  return &ctx->new_symbols;
 }
 
-static void on_network_before_bs(void *network_ctx, void **bs_ctx) {
+static void *network_get_bs_ctx(void *network_ctx) {
   DEFCTX(struct cdbc_network, network_ctx);
-  *bs_ctx = &ctx->bit_timing;
+  return &ctx->bit_timing;
 }
 
-static void on_network_before_bu(void *network_ctx, void **bu_ctx) {
+static void *network_get_bu_ctx(void *network_ctx) {
   DEFCTX(struct cdbc_network, network_ctx);
-  *bu_ctx = &ctx->bu_nodes;
+  return &ctx->bu_nodes;
 }
 
-static void on_network_before_val_table(void *network_ctx,
-                                        void **val_table_ctx) {
+static void *network_new_val_table_ctx(void *network_ctx) {
   DEFCTX(struct cdbc_network, network_ctx);
   struct cdbc_value_table vt;
   CDBC_ARR_PUSH(ctx->value_tables, vt);
-  *val_table_ctx = &CDBC_ARR_LAST(ctx->value_tables);
+  return &CDBC_ARR_LAST(ctx->value_tables);
 }
 
-static void on_network_before_bo(void *network_ctx, void **bo_ctx) {
+static void *network_new_bo_ctx(void *network_ctx) {
   DEFCTX(struct cdbc_network, network_ctx);
   struct cdbc_message msg;
   CDBC_ARR_INIT(msg.sigs);
   CDBC_ARR_PUSH(ctx->msgs, msg);
-  *bo_ctx = &CDBC_ARR_LAST(ctx->msgs);
+  return &CDBC_ARR_LAST(ctx->msgs);
 }
 
-static void on_network_before_bo_tx_bu(void *network_ctx, void **bo_tx_bu_ctx) {
+static void *network_new_bo_tx_bu_ctx(void *network_ctx) {
   DEFCTX(struct cdbc_network, network_ctx);
   struct cdbc_message_transmitter mt;
   CDBC_ARR_INIT(mt.transmitters);
   CDBC_ARR_PUSH(ctx->msg_trans, mt);
-  *bo_tx_bu_ctx = &CDBC_ARR_LAST(ctx->msg_trans);
+  return &CDBC_ARR_LAST(ctx->msg_trans);
 }
 
-static void on_network_before_ev(void *network_ctx, void **ev_ctx) {
+static void *network_new_ev_ctx(void *network_ctx) {
   DEFCTX(struct cdbc_network, network_ctx);
   struct cdbc_environment_variable ev;
   CDBC_ARR_INIT(ev.access_nodes);
   CDBC_ARR_PUSH(ctx->env_vars, ev);
-  *ev_ctx = &CDBC_ARR_LAST(ctx->env_vars);
+  return &CDBC_ARR_LAST(ctx->env_vars);
 }
 
 static void on_network_before_envvar_data(void *network_ctx,
@@ -259,9 +258,14 @@ static void on_sg_mul_val_before_range(void *sg_mul_val_ctx, void **range_ctx) {
   *range_ctx = &CDBC_ARR_LAST(ctx->ranges);
 }
 
-static void on_version(void *version_ctx, struct cdbc_string version) {
+static void cb_string(void *string_ctx, struct cdbc_string str) {
+  DEFCTX(struct cdbc_string, string_ctx);
+  *ctx = str;
+}
+
+static void cb_version(void *version_ctx, const struct cdbc_string *version) {
   DEFCTX(struct cdbc_string, version_ctx);
-  *ctx = version;
+  *ctx = *version;
 }
 
 static void on_ns(void *ns_ctx, enum cdbc_new_symbol ns) {
@@ -558,4 +562,15 @@ static void on_sg_mul_val(void *sg_mul_val_ctx, uint32_t id,
   ctx->msg_id = id;
   ctx->sig_name = sig_name;
   ctx->switch_name = switch_name;
+}
+
+void cdbc_init_default_ast_callbacks(struct cdbc_callbacks *cbs) {
+  struct cdbc_callbacks tmp = {
+      .network =
+          {
+              .init = init_network,
+              .get_version_ctx = network_get_version_ctx,
+          },
+      .version.cb = cb_version};
+  *cbs = tmp;
 }

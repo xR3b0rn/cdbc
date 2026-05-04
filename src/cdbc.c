@@ -778,6 +778,8 @@ static enum cdbc_token_type ConsumeTok(struct parse_ctx *ctx) {
         ctx->in.curtok->colno + (CurTokEnd(ctx) - CurTokBeg(ctx));
     Skip(ctx->in.nexttok);
     r = LexNextTok(ctx);
+  } else {
+    r = -cdbc_EOI;
   }
   return r;
 }
@@ -993,7 +995,7 @@ static int ParseNS_(struct parse_ctx *ctx, void *ns_ctx) {
   EXPECT(ctx, cdbc_NS_);
   EXPECT(ctx, cdbc_COLON);
   enum cdbc_new_symbol ns = IsNewSymbolTok(CurTokType(ctx));
-  while (*(CurTokBeg(ctx) - 1) != '\n' && ns) {
+  while (*(CurTokBeg(ctx) - 1) != '\n' && *(CurTokBeg(ctx) - 1) != '\0' && ns) {
     SAFE(ctx->cbs.ns.cb, ns_ctx, ns);
     ConsumeTok(ctx);
   }
@@ -1568,14 +1570,20 @@ static int InitInput(struct parse_ctx *ctx, const char *str) {
   }
 static int ParseNetwork(struct parse_ctx *ctx, void *network_ctx) {
   void *ctx2;
-  SAFE_CTX_SWITCH(ctx2, ctx->cbs.network.get_version_ctx, network_ctx);
-  EXPECT_PARSE(ParseVersion, ctx, ctx2);
-  SAFE_CTX_SWITCH(ctx2, ctx->cbs.network.new_ns_ctx, network_ctx);
-  EXPECT_PARSE(ParseNS_, ctx, ctx2);
-  SAFE_CTX_SWITCH(ctx2, ctx->cbs.network.new_bs_ctx, network_ctx);
-  EXPECT_PARSE(ParseBS_, ctx, ctx2);
+  if (CurTokType(ctx) == cdbc_VERSION) {
+    SAFE_CTX_SWITCH(ctx2, ctx->cbs.network.get_version_ctx, network_ctx);
+    EXPECT_PARSE(ParseVersion, ctx, ctx2);
+  }
+  if (CurTokType(ctx) == cdbc_NS_) {
+    SAFE_CTX_SWITCH(ctx2, ctx->cbs.network.get_ns_ctx, network_ctx);
+    EXPECT_PARSE(ParseNS_, ctx, ctx2);
+  }
+  if (CurTokType(ctx) == cdbc_BS_) {
+    SAFE_CTX_SWITCH(ctx2, ctx->cbs.network.get_bs_ctx, network_ctx);
+    EXPECT_PARSE(ParseBS_, ctx, ctx2);
+  }
   if (CurTokType(ctx) == cdbc_BU_) {
-    SAFE_CTX_SWITCH(ctx2, ctx->cbs.network.new_bu_ctx, network_ctx);
+    SAFE_CTX_SWITCH(ctx2, ctx->cbs.network.get_bu_ctx, network_ctx);
     EXPECT_PARSE(ParseBU_, ctx, ctx2);
   }
 

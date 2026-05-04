@@ -57,6 +57,11 @@ extern "C" {
   }                                                                            \
   (ARR).data[(ARR).size++] = ELEM;
 
+#define CDBC_ARR_FREE(ARR)                                                     \
+  ARR.cap = 0;                                                                 \
+  ARR.size = 0;                                                                \
+  free(ARR.data)
+
 /**
  * @enum cdbc_token_type
  * @brief Token types used by the CDBC parser.
@@ -671,9 +676,9 @@ struct cdbc_callbacks {
   struct {
     void (*init)(void *network_ctx);
     void *(*get_version_ctx)(void *network_ctx);
-    void *(*new_ns_ctx)(void *network_ctx);
-    void *(*new_bs_ctx)(void *network_ctx);
-    void *(*new_bu_ctx)(void *network_ctx);
+    void *(*get_ns_ctx)(void *network_ctx);
+    void *(*get_bs_ctx)(void *network_ctx);
+    void *(*get_bu_ctx)(void *network_ctx);
     void *(*new_val_table_ctx)(void *network_ctx);
     void *(*new_bo_ctx)(void *network_ctx);
     void *(*new_bo_tx_bu_ctx)(void *network_ctx);

@@ -2,17 +2,8 @@
 
 #include <cdbc/cdbc.h>
 
-static void free_value_encoding_description(
-    struct cdbc_value_encoding_description *valdesc) {
-  free((void *)valdesc->desc);
-}
-
 static void free_value_table(struct cdbc_value_table *val_table) {
-  free((void *)val_table->name);
-  for (size_t i = 0; i < val_table->num_valdescs; i++) {
-    free_value_encoding_description(&val_table->valdescs[i]);
-  }
-  free(val_table->valdescs);
+  CDBC_ARR_FREE(val_table->valdescs);
 }
 
 static void free_node(struct cdbc_node *node) { free((void *)node->name); }

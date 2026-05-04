@@ -12,8 +12,9 @@ FetchContent_MakeAvailable(googletest)
 set(CMAKE_MODULE_PATH ${cmake_modules_SOURCE_DIR})
 
 add_executable(${PROJECT_NAME}_tests
+  CDbcTest.cpp
   test_VERSION.cpp
-  # test_BU_.cpp
+  test_NS_.cpp
 )
 
 target_link_libraries(${PROJECT_TEST_NAME} ${PROJECT_NAME} GTest::gtest_main)

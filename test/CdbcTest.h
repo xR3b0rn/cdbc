@@ -6,12 +6,11 @@
 
 class CdbcTest : public testing::Test {
 protected:
-  void SetUp() { memset(&res, 0, sizeof(res)); }
-  void TearDown() {}
-  int FromMemory(const char *dbc, void *network_ctx,
-                 struct cdbc_callbacks *cbs) {
-    return cdbc_dbc_from_memory(dbc, network_ctx, cbs, &res);
-  }
+  virtual void SetUp() override;
+  virtual void TearDown() override;
 
+  int FromMemory(const char *dbc);
+
+  cdbc_network net;
   cdbc_result res;
 };
