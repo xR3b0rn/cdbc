@@ -639,7 +639,7 @@ struct cdbc_network {
   struct cdbc_signal_multiplexer_value_array sig_mux_vals;
 };
 
-struct cdbc_network_callbacks;
+struct cdbc_callbacks;
 
 /**
  * @brief Parses DBC data from a memory buffer.
@@ -650,8 +650,7 @@ struct cdbc_network_callbacks;
  * @return int 0 on success, non-zero error code on failure.
  */
 int cdbc_dbc_from_memory(const char *str, void *data,
-                         struct cdbc_network_callbacks *cbs,
-                         struct cdbc_result *res);
+                         struct cdbc_callbacks *cbs, struct cdbc_result *res);
 
 /**
  * @brief Frees resources allocated for the network.
@@ -668,132 +667,171 @@ void cdbc_dbc_free(struct cdbc_network *net);
  */
 const char *cdbc_tokstr(int code);
 
-struct cdbc_network_callbacks {
-  void (*on_string)(void *string_ctx, struct cdbc_string str);
-  void (*on_init_network)(void *network_ctx);
-  void (*on_network_before_version)(void *network_ctx, void **version_ctx);
-  void (*on_network_before_ns)(void *network_ctx, void **ns_ctx);
-  void (*on_network_before_bs)(void *network_ctx, void **bs_ctx);
-  void (*on_network_before_bu)(void *network_ctx, void **bu_ctx);
-  void (*on_network_before_val_table)(void *network_ctx, void **val_table_ctx);
-  void (*on_network_before_bo)(void *network_ctx, void **bo_ctx);
-  void (*on_network_before_bo_tx_bu)(void *network_ctx, void **bo_tx_bu_ctx);
-  void (*on_network_before_ev)(void *network_ctx, void **ev_ctx);
-  void (*on_network_before_envvar_data)(void *network_ctx,
-                                        void **envvar_data_ctx);
-  void (*on_network_before_sgtype)(void *network_ctx, void **sgtype_ctx);
-  void (*on_network_before_cm)(void *network_ctx, void **cm_ctx);
-  void (*on_network_before_ba_def)(void *idata, void **odata);
-  void (*on_network_before_ba_def_def_rel)(void *idata, void **odata);
-  void (*on_network_before_ba)(void *idata, void **odata);
-  void (*on_network_before_val)(void *idata, void **odata);
-  void (*on_network_before_sig_group)(void *idata, void **odata);
-  void (*on_network_before_sig_valtype)(void *idata, void **odata);
-  void (*on_network_before_sg_mul_val)(void *idata, void **odata);
-  void (*on_version)(void *version_ctx, struct cdbc_string version);
-
-  void (*on_bu_before_node)(void *bu_ctx, void **node_ctx);
-  void (*on_val_table_before_value_encoding_description)(
-      void *val_table_ctx, void **value_encoding_description_ctx);
-  void (*on_bo_before_sg)(void *bo_ctx, void **sg_ctx);
-  void (*on_sg_before_receiver)(void *sg_ctx, void **receiver_ctx);
-  void (*on_bo_tx_bu_before_transmitter)(void *bo_tx_bu_ctx,
-                                         void **transmitter_ctx);
-  void (*on_ev_before_access_node)(void *ev_ctx, void **access_node_ctx);
-  void (*on_ba_def_before_value_type_variant)(void *ba_def_ctx,
-                                              void **value_type_variant_ctx);
-
-  void (*on_value_type_variant_enum_before_enum)(void *value_type_variant_ctx,
-                                                 void **enum_ctx);
-
-  void (*on_ba_def_def_rel_before_attribute_value)(void *ba_def_def_rel_ctx,
-                                                   void **attribute_value_ctx);
-  void (*on_ba_before_network_attribute_value)(
-      void *ba_ctx, void **network_attribute_value_ctx);
-  void (*on_ba_before_node_attribute_value)(void *ba_ctx,
-                                            void **node_attribute_value_ctx);
-  void (*on_ba_before_message_attribute_value)(
-      void *ba_ctx, void **message_attribute_value_ctx);
-  void (*on_ba_before_signal_attribute_value)(
-      void *ba_ctx, void **signal_attribute_value_ctx);
-  void (*on_ba_before_env_var_attribute_value)(
-      void *ba_ctx, void **env_var_attribute_value_ctx);
-  void (*on_val_before_value_encoding_description)(
-      void *val_ctx, void **value_encoding_description_ctx);
-  void (*on_sig_group_before_signal_name)(void *sig_group_ctx,
-                                          void **signal_name_ctx);
-  void (*on_sg_mul_val_before_range)(void *sg_mul_val_ctx, void **range_ctx);
-
-  void (*on_ns)(void *ns_ctx, enum cdbc_new_symbol ns);
-  void (*on_bs)(void *bs_ctx, int valid, size_t baudrate, size_t btr1,
-                size_t btr2);
-  void (*on_val_table)(void *val_table_ctx, struct cdbc_string name);
-  void (*on_value_encoding_description)(void *value_encoding_description_ctx,
-                                        uint64_t value,
-                                        struct cdbc_string desc);
-  void (*on_bo)(void *bo_ctx, uint32_t id, struct cdbc_string name,
-                uint8_t size, struct cdbc_string node);
-  void (*on_sg)(void *sg_ctx, struct cdbc_string name, char mux_indicator,
-                uint64_t mux_switch_value, uint64_t start_bit,
-                uint64_t bit_size, enum cdbc_byte_order byte_order,
-                enum cdbc_value_type value_type, double factor, double offset,
-                double minimum, double maximum, struct cdbc_string unit);
-  void (*on_bo_tx_bu)(void *bo_tx_bu_ctx, uint32_t message_id);
-  void (*on_ev)(void *ev_ctx, struct cdbc_string name,
-                enum cdbc_env_var_type type, double minimum, double maximum,
-                struct cdbc_string unit, double init_val);
-  void (*on_envvar_data)(void *envvar_data_ctxx, struct cdbc_string name,
-                         uint64_t size);
-  void (*on_sgtype)(void *sgtype_ctx, struct cdbc_string name,
-                    uint64_t bit_size, enum cdbc_byte_order byte_order,
-                    enum cdbc_value_type value_type, double factor,
-                    double offset, double minimum, double maximum,
-                    double default_value, struct cdbc_string unit,
-                    struct cdbc_string table_name);
-  void (*on_cm_network)(void *cm_ctx, struct cdbc_string comment);
-  void (*on_cm_node)(void *cm_ctx, struct cdbc_string name,
-                     struct cdbc_string comment);
-  void (*on_cm_message)(void *cm_ctx, uint32_t id, struct cdbc_string comment);
-  void (*on_cm_signal)(void *cm_ctx, uint32_t id, struct cdbc_string name,
+struct cdbc_callbacks {
+  struct {
+    void (*init)(void *network_ctx);
+    void *(*get_version_ctx)(void *network_ctx);
+    void *(*new_ns_ctx)(void *network_ctx);
+    void *(*new_bs_ctx)(void *network_ctx);
+    void *(*new_bu_ctx)(void *network_ctx);
+    void *(*new_val_table_ctx)(void *network_ctx);
+    void *(*new_bo_ctx)(void *network_ctx);
+    void *(*new_bo_tx_bu_ctx)(void *network_ctx);
+    void *(*new_ev_ctx)(void *network_ctx);
+    void *(*new_envvar_data_ctx)(void *network_ctx);
+    void *(*new_sgtype_ctx)(void *network_ctx);
+    void *(*new_cm_ctx)(void *network_ctx);
+    void *(*new_ba_def_ctx)(void *network_ctx);
+    void *(*new_ba_def_def_rel_ctx)(void *network_ctx);
+    void *(*new_ba_ctx)(void *network_ctx);
+    void *(*new_val_ctx)(void *network_ctx);
+    void *(*new_sig_group_ctx)(void *network_ctx);
+    void *(*new_sig_valtype_ctx)(void *network_ctx);
+    void *(*new_sg_mul_val_ctx)(void *network_ctx);
+  } network;
+  struct {
+    void (*cb)(void *signal_name_ctx, const struct cdbc_string *str);
+  } signal_name;
+  struct {
+    void (*cb)(void *access_node_ctx, const struct cdbc_string *str);
+  } access_node;
+  struct {
+    void (*cb)(void *receiver_ctx, const struct cdbc_string *str);
+  } receiver;
+  struct {
+    void (*cb)(void *transmitter_ctx, const struct cdbc_string *str);
+  } transmitter;
+  struct {
+    void (*cb)(void *version_ctx, const struct cdbc_string *version);
+  } version;
+  struct {
+    void (*cb)(void *bu_ctx, const struct cdbc_string *node);
+  } bu;
+  struct {
+    void *(*new_value_encoding_description_ctx)(void *val_table_ctx);
+    void (*cb)(void *val_table_ctx, struct cdbc_string name);
+  } val_table;
+  struct {
+    void *(*new_sg_ctx)(void *bo_ctx);
+    void (*cb)(void *bo_ctx, uint32_t id, struct cdbc_string name, uint8_t size,
+               struct cdbc_string node);
+  } bo;
+  struct {
+    void *(*new_receiver_ctx)(void *sg_ctx);
+    void (*cb)(void *sg_ctx, struct cdbc_string name, char mux_indicator,
+               uint64_t mux_switch_value, uint64_t start_bit, uint64_t bit_size,
+               enum cdbc_byte_order byte_order, enum cdbc_value_type value_type,
+               double factor, double offset, double minimum, double maximum,
+               struct cdbc_string unit);
+  } sg;
+  struct {
+    void *(*new_transmitter_ctx)(void *bo_tx_bu_ctx);
+    void (*cb)(void *bo_tx_bu_ctx, uint32_t message_id);
+  } bo_tx_bu;
+  struct {
+    void *(*new_access_node_ctx)(void *ev_ctx);
+    void (*cb)(void *ev_ctx, struct cdbc_string name,
+               enum cdbc_env_var_type type, double minimum, double maximum,
+               struct cdbc_string unit, double init_val);
+  } ev;
+  struct {
+    void *(*new_value_type_variant_ctx)(void *ba_def_ctx);
+    void (*cb)(void *ba_def_ctx, enum cdbc_object_type object_type,
+               struct cdbc_string name);
+  } ba_def;
+  struct {
+    void (*init)(void *value_type_variant_ctx);
+    void (*cb_int)(void *value_type_variant_ctx, int64_t minimum,
+                   int64_t maximum);
+    void (*cb_hex)(void *value_type_variant_ctx, int64_t minimum,
+                   int64_t maximum);
+    void (*cb_float)(void *value_type_variant_ctx, double minimum,
+                     double maximum);
+    void (*cb_string)(void *value_type_variant_ctx);
+    void (*cb_enum)(void *value_type_variant_ctx, struct cdbc_string enum_);
+    void *(*new_enum_ctx)(void *value_type_variant_ctx);
+  } value_type_variant;
+  struct {
+    void *(*new_attribute_value_ctx)(void *ba_def_def_rel_ctx);
+    void (*cb)(void *ba_def_def_rel_ctx, struct cdbc_string name);
+  } ba_def_def_rel;
+  struct {
+    void *(*new_network_attribute_value_ctx)(void *ba_ctx);
+    void *(*new_node_attribute_value_ctx)(void *ba_ctx);
+    void *(*new_message_attribute_value_ctx)(void *ba_ctx);
+    void *(*new_signal_attribute_value)(void *ba_ctx);
+    void *(*new_env_var_attribute_value)(void *ba_ctx);
+    void (*cb_network)(void *ba_network_ctx, struct cdbc_string name);
+    void (*cb_node)(void *ba_node_ctx, struct cdbc_string name,
+                    struct cdbc_string node_name);
+    void (*cb_message)(void *ba_message_ctx, struct cdbc_string name,
+                       uint32_t id);
+    void (*cb_signal)(void *ba_signal_ctx, struct cdbc_string name, uint32_t id,
+                      struct cdbc_string signal_name);
+    void (*cb_env_var)(void *ba_env_var_ctx, struct cdbc_string name,
+                       struct cdbc_string env_var_name);
+  } ba;
+  struct {
+    void *(*new_value_encoding_description_ctx)(void *val_ctx);
+    void (*cb_signal)(void *val_signal_ctx, uint32_t id,
+                      struct cdbc_string name);
+    void (*cb_env_var)(void *val_env_var_ctx, struct cdbc_string name);
+  } val;
+  struct {
+    void *(*new_signal_name_ctx)(void *sig_group_ctx);
+    void (*cb)(void *sig_group_ctx, uint32_t id, struct cdbc_string name,
+               uint64_t reps);
+  } sig_group;
+  struct {
+    void *(*new_range_ctx)(void *sg_mul_val_ctx);
+    void (*cb)(void *sg_mul_val_ctx, uint32_t id, struct cdbc_string sig_name,
+               struct cdbc_string switch_name);
+  } sg_mul_val;
+  struct {
+    void (*cb)(void *ns_ctx, enum cdbc_new_symbol ns);
+  } ns;
+  struct {
+    void (*cb)(void *bs_ctx, int valid, size_t baudrate, size_t btr1,
+               size_t btr2);
+  } bs;
+  struct {
+    void (*cb)(void *value_encoding_description_ctx, uint64_t value,
+               struct cdbc_string desc);
+  } value_encoding_description;
+  struct {
+    void (*cb)(void *envvar_data_ctxx, struct cdbc_string name, uint64_t size);
+  } envvar_data;
+  struct {
+    void (*cb)(void *sgtype_ctx, struct cdbc_string name, uint64_t bit_size,
+               enum cdbc_byte_order byte_order, enum cdbc_value_type value_type,
+               double factor, double offset, double minimum, double maximum,
+               double default_value, struct cdbc_string unit,
+               struct cdbc_string table_name);
+  } sgtype;
+  struct {
+    void (*init)(void *cm_ctx);
+    void (*cb_network)(void *cm_ctx, struct cdbc_string comment);
+    void (*cb_node)(void *cm_ctx, struct cdbc_string name,
+                    struct cdbc_string comment);
+    void (*cb_message)(void *cm_ctx, uint32_t id, struct cdbc_string comment);
+    void (*cb_signal)(void *cm_ctx, uint32_t id, struct cdbc_string name,
+                      struct cdbc_string comment);
+    void (*cb_env_var)(void *cm_ctx, struct cdbc_string name,
                        struct cdbc_string comment);
-  void (*on_cm_env_var)(void *cm_ctx, struct cdbc_string name,
-                        struct cdbc_string comment);
-  void (*on_ba_def)(void *ba_def_ctx, enum cdbc_object_type object_type,
-                    struct cdbc_string name);
-  void (*on_value_type_variant_int)(void *value_type_variant_ctx,
-                                    int64_t minimum, int64_t maximum);
-  void (*on_value_type_variant_hex)(void *value_type_variant_ctx,
-                                    int64_t minimum, int64_t maximum);
-  void (*on_value_type_variant_float)(void *value_type_variant_ctx,
-                                      double minimum, double maximum);
-  void (*on_value_type_variant_string)(void *value_type_variant_ctx);
-  void (*on_value_type_variant_enum_enum)(void *value_type_variant_ctx,
-                                          struct cdbc_string enum_);
-  void (*on_attribute_value_int)(void *attribute_value_ctx, int64_t value);
-  void (*on_attribute_value_float)(void *attribute_value_ctx, double value);
-  void (*on_attribute_value_string)(void *attribute_value_ctx,
-                                    struct cdbc_string value);
-  void (*on_ba_def_def_rel)(void *ba_def_def_rel_ctx, struct cdbc_string name);
-  void (*on_ba_network)(void *ba_network_ctx, struct cdbc_string name);
-  void (*on_ba_node)(void *ba_node_ctx, struct cdbc_string name,
-                     struct cdbc_string node_name);
-  void (*on_ba_message)(void *ba_message_ctx, struct cdbc_string name,
-                        uint32_t id);
-  void (*on_ba_signal)(void *ba_signal_ctx, struct cdbc_string name,
-                       uint32_t id, struct cdbc_string signal_name);
-  void (*on_ba_env_var)(void *ba_env_var_ctx, struct cdbc_string name,
-                        struct cdbc_string env_var_name);
-  void (*on_val_signal)(void *val_signal_ctx, uint32_t id,
-                        struct cdbc_string name);
-  void (*on_val_env_var)(void *val_env_var_ctx, struct cdbc_string name);
-  void (*on_sig_group)(void *sig_group_ctx, uint32_t id,
-                       struct cdbc_string name, uint64_t reps);
-  void (*on_sig_valtype)(void *sig_valtype_ctx, uint32_t id,
-                         struct cdbc_string sig_name, uint64_t value);
-  void (*on_range)(void *range_ctx, uint32_t from, uint32_t to);
-  void (*on_sg_mul_val)(void *sg_mul_val_ctx, uint32_t id,
-                        struct cdbc_string sig_name,
-                        struct cdbc_string switch_name);
+  } cm;
+  struct {
+    void (*init)(void *attribute_value_ctx);
+    void (*cb_int)(void *attribute_value_ctx, int64_t value);
+    void (*cb_float)(void *attribute_value_ctx, double value);
+    void (*cb_string)(void *attribute_value_ctx, struct cdbc_string value);
+  } attribute_value;
+  struct {
+    void (*cb)(void *sig_valtype_ctx, uint32_t id, struct cdbc_string sig_name,
+               uint64_t value);
+  } sig_valtype;
+  struct {
+    void (*cb)(void *range_ctx, uint32_t from, uint32_t to);
+  } range;
 };
 
 #ifdef __cplusplus
