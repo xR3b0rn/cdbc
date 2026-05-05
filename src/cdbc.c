@@ -228,9 +228,9 @@ static inline int LexQuotedStrTok(struct Token *tok) {
     return TOKEN_TYPE;                                                         \
   }
 
-#define EXPECT_PARSE(FUNC, CTX, DATA)                                          \
+#define EXPECT_PARSE(FUNC, CTX, CTXCTX)                                        \
   {                                                                            \
-    int r = FUNC(CTX, DATA);                                                   \
+    int r = FUNC(CTX, CTXCTX);                                                 \
     if (r != cdbc_OK) {                                                        \
       return r;                                                                \
     }                                                                          \
@@ -994,28 +994,30 @@ static int ParseVersion(struct parse_ctx *ctx, void *version_ctx) {
 static int ParseNS_(struct parse_ctx *ctx, void *ns_ctx) {
   EXPECT(ctx, cdbc_NS_);
   EXPECT(ctx, cdbc_COLON);
-  enum cdbc_new_symbol ns = IsNewSymbolTok(CurTokType(ctx));
-  while (*(CurTokBeg(ctx) - 1) != '\n' && *(CurTokBeg(ctx) - 1) != '\0' && ns) {
+  for (enum cdbc_new_symbol ns = IsNewSymbolTok(CurTokType(ctx));
+       *(CurTokBeg(ctx) - 1) != '\n' && ns;
+       ns = IsNewSymbolTok(CurTokType(ctx))) {
     SAFE(ctx->cbs.ns.cb, ns_ctx, ns);
     ConsumeTok(ctx);
   }
   return cdbc_OK;
 }
 
-static int ParseBS_(struct parse_ctx *ctx, void *data) {
+static int ParseBS_(struct parse_ctx *ctx, void *bit_timning_ctx) {
   int res;
   int valid = 0;
   size_t baudrate, btr1, btr2;
   EXPECT(ctx, cdbc_BS_);
   EXPECT(ctx, cdbc_COLON);
   if (CurTokType(ctx) == cdbc_INTEGER) {
+    valid = 1;
     EXPECT_UINT64(ctx, baudrate);
     EXPECT(ctx, cdbc_COLON);
     EXPECT_UINT64(ctx, btr1);
     EXPECT(ctx, cdbc_COMMA);
     EXPECT_UINT64(ctx, btr2);
   }
-  SAFE(ctx->cbs.bs.cb, data, valid, baudrate, btr1, btr2);
+  SAFE(ctx->cbs.bs.cb, bit_timning_ctx, valid, baudrate, btr1, btr2);
   return cdbc_OK;
 }
 

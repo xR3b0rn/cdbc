@@ -15,6 +15,7 @@ add_executable(${PROJECT_NAME}_tests
   CDbcTest.cpp
   test_VERSION.cpp
   test_NS_.cpp
+  test_BS_.cpp
 )
 
 target_link_libraries(${PROJECT_TEST_NAME} ${PROJECT_NAME} GTest::gtest_main)

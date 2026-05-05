@@ -3,28 +3,25 @@
 class NS_ : public CdbcTest {};
 
 TEST_F(NS_, Single) {
-  const char *dbc = "VERSION \"\"\n"
-                    "NS_:\r\n"
+  const char *dbc = "NS_:\r\n"
                     "\tCM_";
-  EXPECT_EQ(FromMemory(dbc), cdbc_BS_);
+  EXPECT_EQ(FromMemory(dbc), cdbc_OK);
   EXPECT_EQ(net.new_symbols, cdbc_new_symbol_CM_);
 }
 
 TEST_F(NS_, Missing) {
-  const char *dbc = "VERSION \"\"\n";
-  EXPECT_EQ(FromMemory(dbc), cdbc_NS_);
+  const char *dbc = "";
+  EXPECT_EQ(FromMemory(dbc), cdbc_OK);
 }
 
 TEST_F(NS_, None) {
-  const char *dbc = "VERSION \"\"\nNS_:";
-  EXPECT_EQ(FromMemory(dbc), cdbc_BS_);
+  const char *dbc = "NS_:";
+  EXPECT_EQ(FromMemory(dbc), cdbc_OK);
   EXPECT_EQ(net.new_symbols, 0);
 }
 
 TEST_F(NS_, Multiple) {
-  const char *dbc = "VERSION \"\"\n"
-                    "NS_:\n"
-                    " NS_DESC_\n"
+  const char *dbc = "NS_:\n"
                     " CM_\n"
                     " BA_DEF_\n"
                     " BA_\n"
@@ -51,8 +48,9 @@ TEST_F(NS_, Multiple) {
                     " BU_SG_REL_\n"
                     " BU_EV_REL_\n"
                     " BU_BO_REL_\n"
-                    " SG_MUL_VAL_\n";
-  EXPECT_EQ(FromMemory(dbc), cdbc_BS_);
+                    " SG_MUL_VAL_\n"
+                    " NS_DESC_\n";
+  EXPECT_EQ(FromMemory(dbc), cdbc_OK);
   EXPECT_TRUE(net.new_symbols & cdbc_new_symbol_CM_);
   EXPECT_TRUE(net.new_symbols & cdbc_new_symbol_BA_DEF_);
   EXPECT_TRUE(net.new_symbols & cdbc_new_symbol_BA_);

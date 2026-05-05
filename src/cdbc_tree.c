@@ -268,12 +268,17 @@ static void cb_version(void *version_ctx, const struct cdbc_string *version) {
   *ctx = *version;
 }
 
-static void on_ns(void *ns_ctx, enum cdbc_new_symbol ns) {
+static void ns_cb(void *ns_ctx, enum cdbc_new_symbol ns) {
   DEFCTX(uint32_t, ns_ctx);
   *ctx |= ns;
 }
 
-static void on_bs(void *bs_ctx, int valid, size_t baudrate, size_t btr1,
+static void bs_init(void *bs_ctx) {
+  DEFCTX(struct cdbc_bit_timing, bs_ctx);
+  memset(ctx, 0, sizeof(*ctx));
+}
+
+static void bs_cb(void *bs_ctx, int valid, size_t baudrate, size_t btr1,
                   size_t btr2) {
   DEFCTX(struct cdbc_bit_timing, bs_ctx);
   ctx->valid = valid;
@@ -570,7 +575,19 @@ void cdbc_init_default_ast_callbacks(struct cdbc_callbacks *cbs) {
           {
               .init = init_network,
               .get_version_ctx = network_get_version_ctx,
+              .get_ns_ctx = network_get_ns_ctx,
+              .get_bs_ctx = network_get_bs_ctx,
           },
-      .version.cb = cb_version};
+      .version =
+          {
+              .cb = cb_version,
+          },
+      .ns =
+          {
+              .cb = ns_cb,
+          },
+      .bs = {
+          .cb = bs_cb,
+      }};
   *cbs = tmp;
 }
