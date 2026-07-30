@@ -7,12 +7,14 @@ include(FetchContent)
 
 include_directories("include")
 
-option(BUILD_TESTS ON)
+option(CDBC_BUILD_TESTS "Build the cdbc test suite" ON)
 
 add_library(${PROJECT_NAME} SHARED ""
   src/cdbc.c
   src/cdbc_tree.c
   src/cdbc_error.c
+  src/cdbc_free.c
+  src/cdbc_cmp.c
 )
 
 if(${CDBC_BUILD_TESTS})
@@ -30,7 +32,7 @@ if(${CDBC_BUILD_TESTS})
     append_coverage_compiler_flags_to_target(${PROJECT_NAME})
   endif()
   enable_testing()
-  add_subdirectory(test)
+  add_subdirectory(tests)
 endif()
 
 install(

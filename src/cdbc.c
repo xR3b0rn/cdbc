@@ -6,15 +6,10 @@
 
 #include <cdbc/cdbc.h>
 
-#define SAFE(FUNC, ...)                                                        \
-  if (FUNC) {                                                                  \
-    FUNC(__VA_ARGS__);                                                         \
-  }
-
-#define SAFE_CTX_SWITCH(LHS, FUNC, RHS)                                        \
-  if (FUNC) {                                                                  \
-    LHS = FUNC(RHS);                                                           \
-  }
+#define EMIT(CTX, PARENT, ...)                                                 \
+  ((CTX)->cbs.on_event                                                         \
+       ? (CTX)->cbs.on_event((PARENT), &(struct cdbc_event){__VA_ARGS__})      \
+       : NULL)
 
 #define max(a, b) ({ (a) > (b) ? (a) : (b); })
 
@@ -286,7 +281,10 @@ static int LexNextTok(struct parse_ctx *ctx) {
   case '}':
     return LexCBCTok(ntok);
   case '+':
-    return LexPlusTok(ntok);
+    if (!IsNum(ntok->beg[1])) {
+      return LexPlusTok(ntok);
+    }
+  // fallthrough intentional: "+<digit>" is lexed as a number below.
   case '-':
     if (!IsNum(ntok->beg[1])) {
       return LexMinusTok(ntok);
@@ -646,15 +644,14 @@ static void Skip(struct Token *tok) {
         tok->beg += 2;
         while (tok->beg[0] != '\0' && tok->beg[0] != '\n') {
           tok->beg++;
+          tok->colno++;
         }
-        tok->colno = 0;
-        tok->lineno++;
         break;
       case '*':
         tok->beg += 2;
         tok->colno += 2;
         while (tok->beg[0] != '\0' &&
-               !(tok->beg[0] == '*' && tok->beg[1] != '/')) {
+               !(tok->beg[0] == '*' && tok->beg[1] == '/')) {
           tok->beg++;
           tok->colno++;
           if (tok->beg[0] == '\n') {
@@ -662,10 +659,16 @@ static void Skip(struct Token *tok) {
             tok->lineno++;
           }
         }
-        tok->beg += 2;
-        tok->colno += 2;
+        if (tok->beg[0] != '\0') {
+          tok->beg += 2;
+          tok->colno += 2;
+        }
+        break;
+      default:
+        skipped = 0;
         break;
       }
+      break;
     default:
       skipped = 0;
       break;
@@ -885,7 +888,7 @@ static int ParseUnsignedInteger64OrDecimal(struct parse_ctx *ctx, double *d) {
   if (CurTokType(CTX) != cdbc_IDENT) {                                         \
     return cdbc_DUMMY_NODE;                                                    \
   }                                                                            \
-  if (strcmp(CurTokBeg(ctx), "DUMMY_NODE_VECTOR0") == 0) {                     \
+  if (strncmp(CurTokBeg(ctx), "DUMMY_NODE_VECTOR0", 18) == 0) {               \
     DST = cdbc_env_var_access_type_DUMMY_NODE_VECTOR0;                         \
   } else if (strncmp(CurTokBeg(ctx), "DUMMY_NODE_VECTOR1", 18) == 0) {         \
     DST = cdbc_env_var_access_type_DUMMY_NODE_VECTOR1;                         \
@@ -966,47 +969,52 @@ static int ParseUnsignedInteger64OrDecimal(struct parse_ctx *ctx, double *d) {
   switch (CurTokType(CTX)) {                                                   \
   case cdbc_BU_:                                                               \
     DST = cdbc_object_type_BU_;                                                \
+    ConsumeTok(CTX);                                                           \
     break;                                                                     \
   case cdbc_BO_:                                                               \
     DST = cdbc_object_type_BO_;                                                \
+    ConsumeTok(CTX);                                                           \
     break;                                                                     \
   case cdbc_SG_:                                                               \
     DST = cdbc_object_type_SG_;                                                \
+    ConsumeTok(CTX);                                                           \
     break;                                                                     \
   case cdbc_EV_:                                                               \
     DST = cdbc_object_type_EV_;                                                \
+    ConsumeTok(CTX);                                                           \
+    break;                                                                     \
+  case cdbc_QUOTED_STR:                                                        \
+    DST = cdbc_object_type_none;                                               \
     break;                                                                     \
   default:                                                                     \
     return -CurTokType(CTX);                                                   \
-  }                                                                            \
-  ConsumeTok(CTX);
+  }
 
 #define EXPECT_VALUE_TYPE_VARIANT_ENUM(CTX, DST) EXPECT_QUOTED_STRING(CTX, DST);
 
-static int ParseVersion(struct parse_ctx *ctx, void *version_ctx) {
+static int ParseVersion(struct parse_ctx *ctx, void *network_ctx) {
   EXPECT(ctx, cdbc_VERSION);
   struct cdbc_string version;
   EXPECT_QUOTED_STRING(ctx, version);
-  SAFE(ctx->cbs.version.cb, version_ctx, &version);
+  EMIT(ctx, network_ctx, .kind = cdbc_event_version, .string = version);
   return cdbc_OK;
 }
 
-static int ParseNS_(struct parse_ctx *ctx, void *ns_ctx) {
+static int ParseNS_(struct parse_ctx *ctx, void *network_ctx) {
   EXPECT(ctx, cdbc_NS_);
   EXPECT(ctx, cdbc_COLON);
   for (enum cdbc_new_symbol ns = IsNewSymbolTok(CurTokType(ctx));
        *(CurTokBeg(ctx) - 1) != '\n' && ns;
        ns = IsNewSymbolTok(CurTokType(ctx))) {
-    SAFE(ctx->cbs.ns.cb, ns_ctx, ns);
+    EMIT(ctx, network_ctx, .kind = cdbc_event_ns, .new_symbol = ns);
     ConsumeTok(ctx);
   }
   return cdbc_OK;
 }
 
-static int ParseBS_(struct parse_ctx *ctx, void *bit_timning_ctx) {
-  int res;
+static int ParseBS_(struct parse_ctx *ctx, void *network_ctx) {
   int valid = 0;
-  size_t baudrate, btr1, btr2;
+  size_t baudrate = 0, btr1 = 0, btr2 = 0;
   EXPECT(ctx, cdbc_BS_);
   EXPECT(ctx, cdbc_COLON);
   if (CurTokType(ctx) == cdbc_INTEGER) {
@@ -1017,52 +1025,64 @@ static int ParseBS_(struct parse_ctx *ctx, void *bit_timning_ctx) {
     EXPECT(ctx, cdbc_COMMA);
     EXPECT_UINT64(ctx, btr2);
   }
-  SAFE(ctx->cbs.bs.cb, bit_timning_ctx, valid, baudrate, btr1, btr2);
+  EMIT(ctx, network_ctx, .kind = cdbc_event_bs,
+       .bit_timing = {.valid = valid,
+                       .baudrate = baudrate,
+                       .btr1 = btr1,
+                       .btr2 = btr2});
   return cdbc_OK;
 }
 
-static int ParseBU_(struct parse_ctx *ctx, void *bu_ctx) {
+static int ParseBU_(struct parse_ctx *ctx, void *network_ctx) {
   struct cdbc_string node;
   EXPECT(ctx, cdbc_BU_);
   EXPECT(ctx, cdbc_COLON);
   while (CurTokType(ctx) == cdbc_IDENT) {
     EXPECT_STRING(ctx, node);
-    SAFE(ctx->cbs.bu.cb, ctx, &node);
+    EMIT(ctx, network_ctx, .kind = cdbc_event_bu, .string = node);
   }
   return cdbc_OK;
 }
 
-static int ParseValueEncodingDescription(struct parse_ctx *ctx,
-                                         void *value_encoding_description_ctx) {
+static int ParseValTableValueEncodingDescription(struct parse_ctx *ctx,
+                                                 void *val_table_ctx) {
   uint64_t value;
   struct cdbc_string desc;
   EXPECT_UINT64(ctx, value);
   EXPECT_QUOTED_STRING(ctx, desc);
-  SAFE(ctx->cbs.value_encoding_description.cb, value_encoding_description_ctx,
-       value, desc);
+  EMIT(ctx, val_table_ctx,
+       .kind = cdbc_event_val_table_value_encoding_description,
+       .value_encoding_description = {.value = value, .desc = desc});
   return cdbc_OK;
 }
 
-static int ParseVAL_TABLE_(struct parse_ctx *ctx, void *val_table_ctx) {
+static int ParseValValueEncodingDescription(struct parse_ctx *ctx,
+                                            void *val_ctx) {
+  uint64_t value;
+  struct cdbc_string desc;
+  EXPECT_UINT64(ctx, value);
+  EXPECT_QUOTED_STRING(ctx, desc);
+  EMIT(ctx, val_ctx, .kind = cdbc_event_val_value_encoding_description,
+       .value_encoding_description = {.value = value, .desc = desc});
+  return cdbc_OK;
+}
+
+static int ParseVAL_TABLE_(struct parse_ctx *ctx, void *network_ctx) {
   EXPECT(ctx, cdbc_VAL_TABLE_);
   struct cdbc_string ident;
   EXPECT_IDENT(ctx, ident);
-  SAFE(ctx->cbs.val_table.cb, val_table_ctx, ident);
-  void *value_encoding_description_ctx = NULL;
+  void *val_table_ctx =
+      EMIT(ctx, network_ctx, .kind = cdbc_event_val_table, .string = ident);
   while (CurTokType(ctx) == cdbc_INTEGER) {
-    SAFE_CTX_SWITCH(value_encoding_description_ctx,
-                    ctx->cbs.val_table.new_value_encoding_description_ctx,
-                    val_table_ctx);
-    EXPECT_PARSE(ParseValueEncodingDescription, ctx,
-                 value_encoding_description_ctx);
+    EXPECT_PARSE(ParseValTableValueEncodingDescription, ctx, val_table_ctx);
   }
   EXPECT(ctx, cdbc_SEMICOLON);
   return cdbc_OK;
 }
 
-static int ParseSG_(struct parse_ctx *ctx, void *sg_ctx);
+static int ParseSG_(struct parse_ctx *ctx, void *bo_ctx);
 
-static int ParseBO_(struct parse_ctx *ctx, void *bo_ctx) {
+static int ParseBO_(struct parse_ctx *ctx, void *network_ctx) {
   uint32_t id;
   struct cdbc_string name, node;
   uint8_t size;
@@ -1072,20 +1092,22 @@ static int ParseBO_(struct parse_ctx *ctx, void *bo_ctx) {
   EXPECT(ctx, cdbc_COLON);
   EXPECT_UINT8(ctx, size);
   EXPECT_IDENT(ctx, node);
-  SAFE(ctx->cbs.bo.cb, bo_ctx, id, name, size, node);
-  void *sg_ctx = NULL;
+  void *bo_ctx = EMIT(ctx, network_ctx, .kind = cdbc_event_bo,
+                      .bo = {.id = id,
+                             .name = name,
+                             .message_size = size,
+                             .transmitter = node});
   while (CurTokType(ctx) == cdbc_SG_) {
-    SAFE_CTX_SWITCH(sg_ctx, ctx->cbs.bo.new_sg_ctx, bo_ctx);
-    EXPECT_PARSE(ParseSG_, ctx, sg_ctx);
+    EXPECT_PARSE(ParseSG_, ctx, bo_ctx);
   }
   return cdbc_OK;
 }
 
-static int ParseSG_(struct parse_ctx *ctx, void *sg_ctx) {
+static int ParseSG_(struct parse_ctx *ctx, void *bo_ctx) {
   EXPECT(ctx, cdbc_SG_);
   struct cdbc_string name;
   char mux_indicator = '\0';
-  uint64_t mux_switch_value;
+  uint64_t mux_switch_value = 0;
   uint64_t start_bit, bit_size;
   enum cdbc_byte_order byte_order;
   enum cdbc_value_type value_type;
@@ -1127,15 +1149,24 @@ static int ParseSG_(struct parse_ctx *ctx, void *sg_ctx) {
   EXPECT(ctx, cdbc_SBC);
   EXPECT_QUOTED_STRING(ctx, unit);
 
-  SAFE(ctx->cbs.sg.cb, sg_ctx, name, mux_indicator, mux_switch_value, start_bit,
-       bit_size, byte_order, value_type, factor, offset, minimum, maximum,
-       unit);
+  void *sg_ctx = EMIT(ctx, bo_ctx, .kind = cdbc_event_sg,
+                      .sg = {.name = name,
+                             .mux_indicator = mux_indicator,
+                             .mux_switch_value = mux_switch_value,
+                             .start_bit = start_bit,
+                             .bit_size = bit_size,
+                             .byte_order = byte_order,
+                             .value_type = value_type,
+                             .factor = factor,
+                             .offset = offset,
+                             .minimum = minimum,
+                             .maximum = maximum,
+                             .unit = unit});
 
-  void *receiver_ctx = NULL;
   struct cdbc_string receiver;
   while (CurTokType(ctx) == cdbc_IDENT) {
-    SAFE_CTX_SWITCH(receiver_ctx, ctx->cbs.sg.new_receiver_ctx, sg_ctx);
     EXPECT_STRING(ctx, receiver);
+    EMIT(ctx, sg_ctx, .kind = cdbc_event_receiver, .string = receiver);
     if (CurTokType(ctx) != cdbc_COMMA) {
       break;
     }
@@ -1144,25 +1175,27 @@ static int ParseSG_(struct parse_ctx *ctx, void *sg_ctx) {
   return cdbc_OK;
 }
 
-static int ParseBO_TX_BU_(struct parse_ctx *ctx, void *bo_tx_bu_ctx) {
-  void *data2;
+static int ParseBO_TX_BU_(struct parse_ctx *ctx, void *network_ctx) {
   uint32_t message_id;
   EXPECT(ctx, cdbc_BO_TX_BU_);
   EXPECT_UINT32(ctx, message_id);
   EXPECT(ctx, cdbc_COLON);
-  void *transmitter_ctx = NULL;
+  void *bo_tx_bu_ctx = EMIT(ctx, network_ctx, .kind = cdbc_event_bo_tx_bu,
+                           .message_id = message_id);
   struct cdbc_string transmitter;
   while (CurTokType(ctx) == cdbc_IDENT) {
-    SAFE_CTX_SWITCH(transmitter_ctx, ctx->cbs.bo_tx_bu.new_transmitter_ctx,
-                    bo_tx_bu_ctx);
     EXPECT_STRING(ctx, transmitter);
-    SAFE(ctx->cbs.transmitter.cb, transmitter_ctx, &transmitter);
+    EMIT(ctx, bo_tx_bu_ctx, .kind = cdbc_event_transmitter,
+         .string = transmitter);
+    if (CurTokType(ctx) != cdbc_COMMA) {
+      break;
+    }
+    ConsumeTok(ctx);
   }
   EXPECT(ctx, cdbc_SEMICOLON);
   return cdbc_OK;
 }
-static int ParseEV_(struct parse_ctx *ctx, void *ev_ctx) {
-  void *data2;
+static int ParseEV_(struct parse_ctx *ctx, void *network_ctx) {
   struct cdbc_string name;
   enum cdbc_env_var_type type;
   double minimum, maximum, init_val;
@@ -1182,22 +1215,28 @@ static int ParseEV_(struct parse_ctx *ctx, void *ev_ctx) {
   EXPECT_INT64_OR_DEC(ctx, init_val);
   EXPECT_UINT32(ctx, id);
   EXPECT_ENV_VAR_ACCESS_TYPE(ctx, access_type);
-  SAFE(ctx->cbs.ev.cb, ev_ctx, name, type, minimum, maximum, unit, init_val);
-  void *access_node_ctx = NULL;
-  SAFE_CTX_SWITCH(access_node_ctx, ctx->cbs.ev.new_access_node_ctx, ev_ctx);
+  void *ev_ctx = EMIT(ctx, network_ctx, .kind = cdbc_event_ev,
+                      .ev = {.name = name,
+                             .type = type,
+                             .minimum = minimum,
+                             .maximum = maximum,
+                             .unit = unit,
+                             .init_val = init_val,
+                             .id = id,
+                             .access_type = access_type});
   struct cdbc_string node;
   EXPECT_PARSE(ParseString, ctx, &node);
+  EMIT(ctx, ev_ctx, .kind = cdbc_event_access_node, .string = node);
   while (CurTokType(ctx) == cdbc_COMMA) {
     ConsumeTok(ctx);
-    SAFE_CTX_SWITCH(access_node_ctx, ctx->cbs.ev.new_access_node_ctx, ev_ctx);
     EXPECT_PARSE(ParseString, ctx, &node);
-    SAFE(ctx->cbs.access_node.cb, access_node_ctx, &node);
+    EMIT(ctx, ev_ctx, .kind = cdbc_event_access_node, .string = node);
   }
   EXPECT(ctx, cdbc_SEMICOLON);
   return cdbc_OK;
 }
 
-static int ParseENVVAR_DATA_(struct parse_ctx *ctx, void *envvar_data_ctx) {
+static int ParseENVVAR_DATA_(struct parse_ctx *ctx, void *network_ctx) {
   struct cdbc_string name;
   uint64_t size;
   EXPECT(ctx, cdbc_ENVVAR_DATA_);
@@ -1205,11 +1244,12 @@ static int ParseENVVAR_DATA_(struct parse_ctx *ctx, void *envvar_data_ctx) {
   EXPECT(ctx, cdbc_COLON);
   EXPECT_UINT64(ctx, size);
   EXPECT(ctx, cdbc_SEMICOLON);
-  SAFE(ctx->cbs.envvar_data.cb, envvar_data_ctx, name, size);
+  EMIT(ctx, network_ctx, .kind = cdbc_event_envvar_data,
+       .envvar_data = {.name = name, .size = size});
   return cdbc_OK;
 }
 
-static int ParseSGTYPE_(struct parse_ctx *ctx, void *sgtype_ctx) {
+static int ParseSGTYPE_(struct parse_ctx *ctx, void *network_ctx) {
   struct cdbc_string name;
   uint64_t bit_size;
   enum cdbc_byte_order byte_order;
@@ -1239,35 +1279,52 @@ static int ParseSGTYPE_(struct parse_ctx *ctx, void *sgtype_ctx) {
   EXPECT(ctx, cdbc_COMMA);
   EXPECT_IDENT(ctx, table_name);
   EXPECT(ctx, cdbc_SEMICOLON);
-  SAFE(ctx->cbs.sgtype.cb, sgtype_ctx, name, bit_size, byte_order, value_type,
-       factor, offset, minimum, maximum, default_value, unit, table_name);
+  EMIT(ctx, network_ctx, .kind = cdbc_event_sgtype,
+       .sgtype = {.name = name,
+                  .bit_size = bit_size,
+                  .byte_order = byte_order,
+                  .value_type = value_type,
+                  .factor = factor,
+                  .offset = offset,
+                  .minimum = minimum,
+                  .maximum = maximum,
+                  .unit = unit,
+                  .default_value = default_value,
+                  .value_table_name = table_name});
   return cdbc_OK;
 }
 
-static int ParseCM_(struct parse_ctx *ctx, void *cm_ctx) {
+static int ParseCM_(struct parse_ctx *ctx, void *network_ctx) {
   uint32_t id;
   struct cdbc_string name, comment;
+  struct cdbc_comment cm;
   EXPECT(ctx, cdbc_CM_);
-  SAFE(ctx->cbs.cm.init, cm_ctx);
   switch (CurTokType(ctx)) {
   case cdbc_QUOTED_STR:
-    ConsumeTok(ctx);
     EXPECT_QUOTED_STRING(ctx, comment);
-    SAFE(ctx->cbs.cm.cb_network, cm_ctx, comment);
+    cm = (struct cdbc_comment){.kind = cdbc_comment_kind_network,
+                               .network = {.comment = comment}};
+    EMIT(ctx, network_ctx, .kind = cdbc_event_cm, .cm = cm);
     EXPECT(ctx, cdbc_SEMICOLON);
     break;
   case cdbc_BU_:
     ConsumeTok(ctx);
     EXPECT_IDENT(ctx, name);
     EXPECT_QUOTED_STRING(ctx, comment);
-    SAFE(ctx->cbs.cm.cb_node, cm_ctx, name, comment);
+    cm = (struct cdbc_comment){.kind = cdbc_comment_kind_node,
+                               .node = {.node_name = name,
+                                        .comment = comment}};
+    EMIT(ctx, network_ctx, .kind = cdbc_event_cm, .cm = cm);
     EXPECT(ctx, cdbc_SEMICOLON);
     break;
   case cdbc_BO_:
     ConsumeTok(ctx);
     EXPECT_UINT32(ctx, id);
     EXPECT_QUOTED_STRING(ctx, comment);
-    SAFE(ctx->cbs.cm.cb_message, cm_ctx, id, comment);
+    cm = (struct cdbc_comment){.kind = cdbc_comment_kind_message,
+                               .message = {.message_id = id,
+                                           .comment = comment}};
+    EMIT(ctx, network_ctx, .kind = cdbc_event_cm, .cm = cm);
     EXPECT(ctx, cdbc_SEMICOLON);
     break;
   case cdbc_SG_:
@@ -1275,14 +1332,21 @@ static int ParseCM_(struct parse_ctx *ctx, void *cm_ctx) {
     EXPECT_UINT32(ctx, id);
     EXPECT_IDENT(ctx, name);
     EXPECT_QUOTED_STRING(ctx, comment);
-    SAFE(ctx->cbs.cm.cb_signal, cm_ctx, id, name, comment);
+    cm = (struct cdbc_comment){.kind = cdbc_comment_kind_signal,
+                               .signal = {.message_id = id,
+                                          .signal_name = name,
+                                          .comment = comment}};
+    EMIT(ctx, network_ctx, .kind = cdbc_event_cm, .cm = cm);
     EXPECT(ctx, cdbc_SEMICOLON);
     break;
   case cdbc_EV_:
     ConsumeTok(ctx);
     EXPECT_IDENT(ctx, name);
     EXPECT_QUOTED_STRING(ctx, comment);
-    SAFE(ctx->cbs.cm.cb_env_var, cm_ctx, name, comment);
+    cm = (struct cdbc_comment){.kind = cdbc_comment_kind_env_var,
+                               .env_var = {.env_var_name = name,
+                                           .comment = comment}};
+    EMIT(ctx, network_ctx, .kind = cdbc_event_cm, .cm = cm);
     EXPECT(ctx, cdbc_SEMICOLON);
     break;
   default:
@@ -1291,39 +1355,41 @@ static int ParseCM_(struct parse_ctx *ctx, void *cm_ctx) {
   return cdbc_OK;
 }
 
-static int ParseValueTypeVariant(struct parse_ctx *ctx,
-                                 void *value_type_variant_ctx) {
+static int ParseValueTypeVariant(struct parse_ctx *ctx, void *ba_def_ctx) {
   struct cdbc_string lit;
   EXPECT_IDENT(ctx, lit);
-  SAFE(ctx->cbs.value_type_variant.init, value_type_variant_ctx);
   if (strncmp(lit.data, "INT", lit.len) == 0) {
     int64_t minimum, maximum;
     EXPECT_INT64(ctx, minimum);
     EXPECT_INT64(ctx, maximum);
-    SAFE(ctx->cbs.value_type_variant.cb_int, value_type_variant_ctx, minimum,
-         maximum);
+    EMIT(ctx, ba_def_ctx, .kind = cdbc_event_value_type_variant_int,
+         .int_range = {.minimum = minimum, .maximum = maximum});
   } else if (strncmp(lit.data, "HEX", lit.len) == 0) {
     int64_t minimum, maximum;
     EXPECT_INT64(ctx, minimum);
     EXPECT_INT64(ctx, maximum);
-    SAFE(ctx->cbs.value_type_variant.cb_hex, value_type_variant_ctx, minimum,
-         maximum);
+    EMIT(ctx, ba_def_ctx, .kind = cdbc_event_value_type_variant_hex,
+         .int_range = {.minimum = minimum, .maximum = maximum});
   } else if (strncmp(lit.data, "FLOAT", lit.len) == 0) {
     double minimum, maximum;
-    EXPECT_DECIMAL(ctx, minimum);
-    EXPECT_DECIMAL(ctx, maximum);
-    SAFE(ctx->cbs.value_type_variant.cb_float, value_type_variant_ctx, minimum,
-         maximum);
+    EXPECT_INT64_OR_DEC(ctx, minimum);
+    EXPECT_INT64_OR_DEC(ctx, maximum);
+    EMIT(ctx, ba_def_ctx, .kind = cdbc_event_value_type_variant_float,
+         .float_range = {.minimum = minimum, .maximum = maximum});
   } else if (strncmp(lit.data, "STRING", lit.len) == 0) {
-    SAFE(ctx->cbs.value_type_variant.cb_string, value_type_variant_ctx);
+    EMIT(ctx, ba_def_ctx, .kind = cdbc_event_value_type_variant_string);
   } else if (strncmp(lit.data, "ENUM", lit.len) == 0) {
-    void *enum_ctx = NULL;
+    void *enum_ctx =
+        EMIT(ctx, ba_def_ctx, .kind = cdbc_event_value_type_variant_enum);
     struct cdbc_string enum_;
     while (CurTokType(ctx) == cdbc_QUOTED_STR) {
-      SAFE_CTX_SWITCH(enum_ctx, ctx->cbs.value_type_variant.new_enum_ctx,
-                      value_type_variant_ctx);
       EXPECT_VALUE_TYPE_VARIANT_ENUM(ctx, enum_);
-      SAFE(ctx->cbs.value_type_variant.cb_enum, enum_ctx, enum_);
+      EMIT(ctx, enum_ctx, .kind = cdbc_event_value_type_enum_value,
+           .string = enum_);
+      if (CurTokType(ctx) != cdbc_COMMA) {
+        break;
+      }
+      ConsumeTok(ctx);
     }
   } else {
     return -CurTokType(ctx);
@@ -1331,110 +1397,120 @@ static int ParseValueTypeVariant(struct parse_ctx *ctx,
   return cdbc_OK;
 }
 
-static int ParseBA_DEF_(struct parse_ctx *ctx, void *ba_def_ctx) {
+static int ParseBA_DEF_(struct parse_ctx *ctx, void *network_ctx) {
   enum cdbc_object_type object_type;
   struct cdbc_string name;
-  void *value_type_variant_ctx;
   EXPECT(ctx, cdbc_BA_DEF_);
   EXPECT_OBJECT_TYPE(ctx, object_type);
   EXPECT_QUOTED_STRING(ctx, name);
-  SAFE(ctx->cbs.ba_def.cb, ba_def_ctx, object_type, name);
-  SAFE_CTX_SWITCH(value_type_variant_ctx,
-                  ctx->cbs.ba_def.new_value_type_variant_ctx, ba_def_ctx);
-  EXPECT_PARSE(ParseValueTypeVariant, ctx, value_type_variant_ctx);
+  void *ba_def_ctx =
+      EMIT(ctx, network_ctx, .kind = cdbc_event_ba_def,
+           .ba_def = {.object_type = object_type, .name = name});
+  EXPECT_PARSE(ParseValueTypeVariant, ctx, ba_def_ctx);
   EXPECT(ctx, cdbc_SEMICOLON);
   return cdbc_OK;
 }
 
 static int ParseAttributeValue(struct parse_ctx *ctx,
-                               void *attribute_value_ctx) {
+                               struct cdbc_attribute_value_variant *value) {
   int64_t i64;
   double d;
-  SAFE(ctx->cbs.attribute_value.init, attribute_value_ctx);
   if (ParseSignedInteger64(ctx, &i64) == cdbc_OK) {
-    SAFE(ctx->cbs.attribute_value.cb_int, attribute_value_ctx, i64);
+    *value = (struct cdbc_attribute_value_variant){
+        .kind = cdbc_attribute_value_kind_int, .Int = i64};
     return cdbc_OK;
   } else if (ParseDecimal(ctx, &d) == cdbc_OK) {
-    SAFE(ctx->cbs.attribute_value.cb_float, attribute_value_ctx, d);
+    *value = (struct cdbc_attribute_value_variant){
+        .kind = cdbc_attribute_value_kind_float, .Float = d};
     return cdbc_OK;
   } else if (CurTokType(ctx) == cdbc_QUOTED_STR) {
     struct cdbc_string str;
     EXPECT_QUOTED_STRING(ctx, str);
-    SAFE(ctx->cbs.attribute_value.cb_string, attribute_value_ctx, str);
+    *value = (struct cdbc_attribute_value_variant){
+        .kind = cdbc_attribute_value_kind_string, .String = str};
     return cdbc_OK;
   }
   return -CurTokType(ctx);
 }
 
-static int ParseBA_DEF_DEF_REL_(struct parse_ctx *ctx,
-                                void *ba_def_def_rel_ctx) {
-  void *attribute_value_ctx = NULL;
+static int ParseBA_DEF_DEF_REL_(struct parse_ctx *ctx, void *network_ctx) {
   struct cdbc_string name;
+  struct cdbc_attribute_value_variant value;
   if (CurTokType(ctx) != cdbc_BA_DEF_DEF_REL_ &&
       CurTokType(ctx) != cdbc_BA_DEF_DEF_) {
     return -CurTokType(ctx);
   }
   ConsumeTok(ctx);
   EXPECT_QUOTED_STRING(ctx, name);
-  SAFE(ctx->cbs.ba_def_def_rel.cb, ba_def_def_rel_ctx, name);
-  SAFE_CTX_SWITCH(attribute_value_ctx,
-                  ctx->cbs.ba_def_def_rel.new_attribute_value_ctx,
-                  ba_def_def_rel_ctx);
-  EXPECT_PARSE(ParseAttributeValue, ctx, attribute_value_ctx);
+  EXPECT_PARSE(ParseAttributeValue, ctx, &value);
+  EMIT(ctx, network_ctx, .kind = cdbc_event_attribute_default,
+       .attribute_default = {.name = name, .value = value});
+  EXPECT(ctx, cdbc_SEMICOLON);
   return cdbc_OK;
 }
 
-static int ParseBA_(struct parse_ctx *ctx, void *ba_ctx) {
-  void *attribute_value_ctx = NULL;
+static int ParseBA_(struct parse_ctx *ctx, void *network_ctx) {
   EXPECT(ctx, cdbc_BA_);
   struct cdbc_string name;
   struct cdbc_string name2;
   uint32_t id;
+  struct cdbc_attribute_value_variant value;
+  struct cdbc_attribute_ent ba;
   EXPECT_QUOTED_STRING(ctx, name);
   switch (CurTokType(ctx)) {
   case cdbc_INTEGER:
   case cdbc_DECIMAL:
   case cdbc_QUOTED_STR:
-    SAFE(ctx->cbs.ba.cb_network, ba_ctx, name);
-    SAFE_CTX_SWITCH(attribute_value_ctx,
-                    ctx->cbs.ba.new_network_attribute_value_ctx, ba_ctx);
-    EXPECT_PARSE(ParseAttributeValue, ctx, attribute_value_ctx);
+    EXPECT_PARSE(ParseAttributeValue, ctx, &value);
+    ba = (struct cdbc_attribute_ent){.name = name,
+                                     .kind = cdbc_attribute_ent_kind_network,
+                                     .network = {.value = value}};
+    EMIT(ctx, network_ctx, .kind = cdbc_event_ba, .ba = ba);
+    EXPECT(ctx, cdbc_SEMICOLON);
     break;
   case cdbc_BU_:
     ConsumeTok(ctx);
     EXPECT_IDENT(ctx, name2);
-    SAFE(ctx->cbs.ba.cb_node, ba_ctx, name, name2);
-    SAFE_CTX_SWITCH(attribute_value_ctx,
-                    ctx->cbs.ba.new_node_attribute_value_ctx, ba_ctx);
-    EXPECT_PARSE(ParseAttributeValue, ctx, attribute_value_ctx);
+    EXPECT_PARSE(ParseAttributeValue, ctx, &value);
+    ba = (struct cdbc_attribute_ent){
+        .name = name,
+        .kind = cdbc_attribute_ent_kind_node,
+        .node = {.name = name2, .value = value}};
+    EMIT(ctx, network_ctx, .kind = cdbc_event_ba, .ba = ba);
     EXPECT(ctx, cdbc_SEMICOLON);
     break;
   case cdbc_BO_:
     ConsumeTok(ctx);
     EXPECT_UINT32(ctx, id);
-    SAFE(ctx->cbs.ba.cb_message, ba_ctx, name, id);
-    SAFE_CTX_SWITCH(attribute_value_ctx,
-                    ctx->cbs.ba.new_message_attribute_value_ctx, ba_ctx);
-    EXPECT_PARSE(ParseAttributeValue, ctx, attribute_value_ctx);
+    EXPECT_PARSE(ParseAttributeValue, ctx, &value);
+    ba = (struct cdbc_attribute_ent){
+        .name = name,
+        .kind = cdbc_attribute_ent_kind_message,
+        .message = {.id = id, .value = value}};
+    EMIT(ctx, network_ctx, .kind = cdbc_event_ba, .ba = ba);
     EXPECT(ctx, cdbc_SEMICOLON);
     break;
   case cdbc_SG_:
     ConsumeTok(ctx);
     EXPECT_UINT32(ctx, id);
     EXPECT_IDENT(ctx, name2);
-    SAFE(ctx->cbs.ba.cb_signal, ba_ctx, name, id, name2);
-    SAFE_CTX_SWITCH(attribute_value_ctx, ctx->cbs.ba.new_signal_attribute_value,
-                    ba_ctx);
-    EXPECT_PARSE(ParseAttributeValue, ctx, attribute_value_ctx);
+    EXPECT_PARSE(ParseAttributeValue, ctx, &value);
+    ba = (struct cdbc_attribute_ent){
+        .name = name,
+        .kind = cdbc_attribute_ent_kind_signal,
+        .signal = {.id = id, .name = name2, .value = value}};
+    EMIT(ctx, network_ctx, .kind = cdbc_event_ba, .ba = ba);
     EXPECT(ctx, cdbc_SEMICOLON);
     break;
   case cdbc_EV_:
     ConsumeTok(ctx);
     EXPECT_IDENT(ctx, name2);
-    SAFE(ctx->cbs.ba.cb_env_var, ba_ctx, name, name2);
-    SAFE_CTX_SWITCH(attribute_value_ctx,
-                    ctx->cbs.ba.new_env_var_attribute_value, ba_ctx);
-    EXPECT_PARSE(ParseAttributeValue, ctx, attribute_value_ctx);
+    EXPECT_PARSE(ParseAttributeValue, ctx, &value);
+    ba = (struct cdbc_attribute_ent){
+        .name = name,
+        .kind = cdbc_attribute_ent_kind_env_var,
+        .env_var = {.name = name2, .value = value}};
+    EMIT(ctx, network_ctx, .kind = cdbc_event_ba, .ba = ba);
     EXPECT(ctx, cdbc_SEMICOLON);
     break;
   default:
@@ -1443,32 +1519,32 @@ static int ParseBA_(struct parse_ctx *ctx, void *ba_ctx) {
   return cdbc_OK;
 }
 
-static int ParseVAL_(struct parse_ctx *ctx, void *val_ctx) {
-  void *encoding_description_ctx = NULL;
+static int ParseVAL_(struct parse_ctx *ctx, void *network_ctx) {
   uint32_t id;
+  void *val_ctx;
   EXPECT(ctx, cdbc_VAL_);
   if (ParseUnsignedInteger32(ctx, &id) == cdbc_OK) {
     // on signal
     struct cdbc_string name;
     EXPECT_IDENT(ctx, name);
-    SAFE(ctx->cbs.val.cb_signal, val_ctx, id, name);
+    val_ctx = EMIT(ctx, network_ctx, .kind = cdbc_event_val,
+                  .val = {.kind = cdbc_value_description_kind_signal,
+                          .signal = {.id = id, .name = name}});
   } else {
     struct cdbc_string name;
     EXPECT_IDENT(ctx, name);
-    SAFE(ctx->cbs.val.cb_env_var, val_ctx, name);
+    val_ctx = EMIT(ctx, network_ctx, .kind = cdbc_event_val,
+                  .val = {.kind = cdbc_value_description_kind_env_var,
+                          .env_var = {.name = name}});
   }
-  void *value_encoding_description_ctx = NULL;
   while (CurTokType(ctx) == cdbc_INTEGER) {
-    SAFE_CTX_SWITCH(value_encoding_description_ctx,
-                    ctx->cbs.val.new_value_encoding_description_ctx, val_ctx);
-    EXPECT_PARSE(ParseValueEncodingDescription, ctx, encoding_description_ctx);
+    EXPECT_PARSE(ParseValValueEncodingDescription, ctx, val_ctx);
   }
   EXPECT(ctx, cdbc_SEMICOLON);
   return cdbc_OK;
 }
 
-static int ParseSIG_GROUP_(struct parse_ctx *ctx, void *sig_group_ctx) {
-  void *signal_name_ctx;
+static int ParseSIG_GROUP_(struct parse_ctx *ctx, void *network_ctx) {
   uint32_t id;
   struct cdbc_string name;
   struct cdbc_string signal_name;
@@ -1478,18 +1554,18 @@ static int ParseSIG_GROUP_(struct parse_ctx *ctx, void *sig_group_ctx) {
   EXPECT_IDENT(ctx, name);
   EXPECT_UINT64(ctx, reps);
   EXPECT(ctx, cdbc_COLON);
-  SAFE(ctx->cbs.sig_group.cb, sig_group_ctx, id, name, reps);
+  void *sig_group_ctx = EMIT(ctx, network_ctx, .kind = cdbc_event_sig_group,
+                             .sig_group = {.id = id, .name = name, .reps = reps});
   while (CurTokType(ctx) == cdbc_IDENT) {
-    SAFE_CTX_SWITCH(signal_name_ctx, ctx->cbs.sig_group.new_signal_name_ctx,
-                    sig_group_ctx);
     EXPECT_PARSE(ParseString, ctx, &signal_name);
-    SAFE(ctx->cbs.signal_name.cb, ctx, &signal_name);
+    EMIT(ctx, sig_group_ctx, .kind = cdbc_event_signal_name,
+         .string = signal_name);
   }
   EXPECT(ctx, cdbc_SEMICOLON);
   return cdbc_OK;
 }
 
-static int ParseSIG_VALTYPE_(struct parse_ctx *ctx, void *valtype_ctx) {
+static int ParseSIG_VALTYPE_(struct parse_ctx *ctx, void *network_ctx) {
   uint32_t id;
   struct cdbc_string sig_name;
   uint64_t value;
@@ -1499,11 +1575,12 @@ static int ParseSIG_VALTYPE_(struct parse_ctx *ctx, void *valtype_ctx) {
   EXPECT(ctx, cdbc_COLON);
   EXPECT_UINT64(ctx, value);
   EXPECT(ctx, cdbc_SEMICOLON);
-  SAFE(ctx->cbs.sig_valtype.cb, valtype_ctx, id, sig_name, value);
+  EMIT(ctx, network_ctx, .kind = cdbc_event_sig_valtype,
+       .sig_valtype = {.msg_id = id, .sig_name = sig_name, .value = value});
   return cdbc_OK;
 }
 
-static int ParseRange(struct parse_ctx *ctx, void *range_ctx) {
+static int ParseRange(struct parse_ctx *ctx, void *sg_mul_val_ctx) {
   uint32_t from, to;
   EXPECT_UINT32(ctx, from);
   if (CurTokType(ctx) == cdbc_INTEGER && *CurTokBeg(ctx) == '-') {
@@ -1514,28 +1591,27 @@ static int ParseRange(struct parse_ctx *ctx, void *range_ctx) {
     EXPECT(ctx, cdbc_MINUS);
     EXPECT_UINT32(ctx, to);
   }
-  SAFE(ctx->cbs.range.cb, range_ctx, from, to);
+  EMIT(ctx, sg_mul_val_ctx, .kind = cdbc_event_range,
+       .range = {.from = from, .to = to});
   return cdbc_OK;
 }
 
-static int ParseSG_MUL_VAL_(struct parse_ctx *ctx, void *sg_mul_val_ctx) {
-  void *range_ctx;
+static int ParseSG_MUL_VAL_(struct parse_ctx *ctx, void *network_ctx) {
   uint32_t id;
   struct cdbc_string sig_name, switch_name;
   EXPECT(ctx, cdbc_SG_MUL_VAL_);
   EXPECT_UINT32(ctx, id);
   EXPECT_IDENT(ctx, sig_name);
   EXPECT_IDENT(ctx, switch_name);
-  SAFE(ctx->cbs.sg_mul_val.cb, sg_mul_val_ctx, id, sig_name, switch_name);
+  void *sg_mul_val_ctx =
+      EMIT(ctx, network_ctx, .kind = cdbc_event_sg_mul_val,
+           .sg_mul_val = {.id = id, .sig_name = sig_name,
+                          .switch_name = switch_name});
   if (CurTokType(ctx) == cdbc_INTEGER) {
-    SAFE_CTX_SWITCH(range_ctx, ctx->cbs.sg_mul_val.new_range_ctx,
-                    sg_mul_val_ctx);
-    EXPECT_PARSE(ParseRange, ctx, range_ctx);
+    EXPECT_PARSE(ParseRange, ctx, sg_mul_val_ctx);
     while (CurTokType(ctx) == cdbc_COMMA) {
       ConsumeTok(ctx);
-      SAFE_CTX_SWITCH(range_ctx, ctx->cbs.sg_mul_val.new_range_ctx,
-                      sg_mul_val_ctx);
-      EXPECT_PARSE(ParseRange, ctx, range_ctx);
+      EXPECT_PARSE(ParseRange, ctx, sg_mul_val_ctx);
     }
   }
   EXPECT(ctx, cdbc_SEMICOLON);
@@ -1557,63 +1633,47 @@ static int InitInput(struct parse_ctx *ctx, const char *str) {
   return !ConsumeTok(ctx);
 }
 
-#define NONE_OR_MANY(PARSE_FUNC, BEFORE_FUNC, CTX, DATA, TOKEN)                \
-  while (CurTokType(CTX) == TOKEN) {                                           \
-    void *ctx2;                                                                \
-    SAFE_CTX_SWITCH(ctx2, CTX->cbs.BEFORE_FUNC, DATA);                         \
-    EXPECT_PARSE(PARSE_FUNC, CTX, ctx2);                                       \
+#define NONE_OR_MANY(PARSE_FUNC, CTX, DATA, TOKEN)                             \
+  while (CurTokType(CTX) == TOKEN) {                                          \
+    EXPECT_PARSE(PARSE_FUNC, CTX, DATA);                                      \
   }
 
-#define NONE_OR_MANY2(PARSE_FUNC, BEFORE_FUNC, CTX, DATA, TOKEN, TOKEN2)       \
+#define NONE_OR_MANY2(PARSE_FUNC, CTX, DATA, TOKEN, TOKEN2)                    \
   while (CurTokType(CTX) == TOKEN || CurTokType(CTX) == TOKEN2) {              \
-    void *data2;                                                               \
-    SAFE_CTX_SWITCH(ctx2, CTX->cbs.BEFORE_FUNC, DATA);                         \
-    EXPECT_PARSE(PARSE_FUNC, CTX, DATA);                                       \
+    EXPECT_PARSE(PARSE_FUNC, CTX, DATA);                                      \
   }
+
 static int ParseNetwork(struct parse_ctx *ctx, void *network_ctx) {
-  void *ctx2;
   if (CurTokType(ctx) == cdbc_VERSION) {
-    SAFE_CTX_SWITCH(ctx2, ctx->cbs.network.get_version_ctx, network_ctx);
-    EXPECT_PARSE(ParseVersion, ctx, ctx2);
+    EXPECT_PARSE(ParseVersion, ctx, network_ctx);
   }
   if (CurTokType(ctx) == cdbc_NS_) {
-    SAFE_CTX_SWITCH(ctx2, ctx->cbs.network.get_ns_ctx, network_ctx);
-    EXPECT_PARSE(ParseNS_, ctx, ctx2);
+    EXPECT_PARSE(ParseNS_, ctx, network_ctx);
   }
   if (CurTokType(ctx) == cdbc_BS_) {
-    SAFE_CTX_SWITCH(ctx2, ctx->cbs.network.get_bs_ctx, network_ctx);
-    EXPECT_PARSE(ParseBS_, ctx, ctx2);
+    EXPECT_PARSE(ParseBS_, ctx, network_ctx);
   }
   if (CurTokType(ctx) == cdbc_BU_) {
-    SAFE_CTX_SWITCH(ctx2, ctx->cbs.network.get_bu_ctx, network_ctx);
-    EXPECT_PARSE(ParseBU_, ctx, ctx2);
+    EXPECT_PARSE(ParseBU_, ctx, network_ctx);
   }
 
-  NONE_OR_MANY(ParseVAL_TABLE_, network.new_val_table_ctx, ctx, network_ctx,
-               cdbc_VAL_TABLE_);
-  NONE_OR_MANY(ParseBO_, network.new_bo_ctx, ctx, network_ctx, cdbc_BO_);
-  NONE_OR_MANY(ParseBO_TX_BU_, network.new_bo_tx_bu_ctx, ctx, network_ctx,
-               cdbc_BO_TX_BU_);
-  NONE_OR_MANY(ParseEV_, network.new_ev_ctx, ctx, network_ctx, cdbc_EV_);
-  NONE_OR_MANY(ParseENVVAR_DATA_, network.new_envvar_data_ctx, ctx, network_ctx,
-               cdbc_ENVVAR_DATA_);
-  NONE_OR_MANY(ParseSGTYPE_, network.new_sgtype_ctx, ctx, network_ctx,
-               cdbc_SGTYPE_);
-  NONE_OR_MANY(ParseCM_, network.new_cm_ctx, ctx, network_ctx, cdbc_CM_);
-  NONE_OR_MANY(ParseBA_DEF_, network.new_ba_def_ctx, ctx, network_ctx,
-               cdbc_BA_DEF_);
+  NONE_OR_MANY(ParseVAL_TABLE_, ctx, network_ctx, cdbc_VAL_TABLE_);
+  NONE_OR_MANY(ParseBO_, ctx, network_ctx, cdbc_BO_);
+  NONE_OR_MANY(ParseBO_TX_BU_, ctx, network_ctx, cdbc_BO_TX_BU_);
+  NONE_OR_MANY(ParseEV_, ctx, network_ctx, cdbc_EV_);
+  NONE_OR_MANY(ParseENVVAR_DATA_, ctx, network_ctx, cdbc_ENVVAR_DATA_);
+  NONE_OR_MANY(ParseSGTYPE_, ctx, network_ctx, cdbc_SGTYPE_);
+  NONE_OR_MANY(ParseCM_, ctx, network_ctx, cdbc_CM_);
+  NONE_OR_MANY(ParseBA_DEF_, ctx, network_ctx, cdbc_BA_DEF_);
 
-  NONE_OR_MANY2(ParseBA_DEF_DEF_REL_, network.new_ba_def_def_rel_ctx, ctx,
-                network_ctx, cdbc_BA_DEF_DEF_REL_, cdbc_BA_DEF_DEF_);
+  NONE_OR_MANY2(ParseBA_DEF_DEF_REL_, ctx, network_ctx, cdbc_BA_DEF_DEF_REL_,
+                cdbc_BA_DEF_DEF_);
 
-  NONE_OR_MANY(ParseBA_, network.new_ba_ctx, ctx, network_ctx, cdbc_BA_);
-  NONE_OR_MANY(ParseVAL_, network.new_val_ctx, ctx, network_ctx, cdbc_VAL_);
-  NONE_OR_MANY(ParseSIG_GROUP_, network.new_sig_group_ctx, ctx, network_ctx,
-               cdbc_SIG_GROUP_);
-  NONE_OR_MANY(ParseSIG_VALTYPE_, network.new_sig_valtype_ctx, ctx, network_ctx,
-               cdbc_SIG_VALTYPE_);
-  NONE_OR_MANY(ParseSG_MUL_VAL_, network.new_sg_mul_val_ctx, ctx, network_ctx,
-               cdbc_SG_MUL_VAL_);
+  NONE_OR_MANY(ParseBA_, ctx, network_ctx, cdbc_BA_);
+  NONE_OR_MANY(ParseVAL_, ctx, network_ctx, cdbc_VAL_);
+  NONE_OR_MANY(ParseSIG_GROUP_, ctx, network_ctx, cdbc_SIG_GROUP_);
+  NONE_OR_MANY(ParseSIG_VALTYPE_, ctx, network_ctx, cdbc_SIG_VALTYPE_);
+  NONE_OR_MANY(ParseSG_MUL_VAL_, ctx, network_ctx, cdbc_SG_MUL_VAL_);
 
   if (CurTokType(ctx) != cdbc_EOI) {
     return -CurTokType(ctx);
@@ -1626,7 +1686,7 @@ int cdbc_dbc_from_memory(const char *str, void *network_ctx,
   struct parse_ctx ctx;
   ctx.cbs = *cbs;
   InitInput(&ctx, str);
-  SAFE(ctx.cbs.network.init, network_ctx);
+  EMIT(&ctx, network_ctx, .kind = cdbc_event_init);
   res->res = ParseNetwork(&ctx, network_ctx);
   res->lineno = ctx.in.curtok->lineno;
   res->colno = ctx.in.curtok->colno;

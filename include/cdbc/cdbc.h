@@ -33,15 +33,13 @@ extern "C" {
   if ((ARR).cap < (NEW_SIZE)) {                                                \
     void *tmp = realloc((ARR).data, sizeof(*((ARR).data)) * (NEW_SIZE));       \
     if (tmp) {                                                                 \
-      memcpy(tmp, (ARR).data, sizeof(*((ARR).data)) * (ARR).size);             \
-      free((ARR).data);                                                        \
-      (ARR).data = tmp;                                                        \
+      (ARR).data = tmp;                                                       \
+      (ARR).cap = (NEW_SIZE);                                                  \
     }                                                                          \
   }
 
 #define CDBC_ARR_GROW(ARR)                                                     \
-  CDBC_ARR_RESERVE((ARR),                                                      \
-                   (((ARR).cap <= 1) ? 2 : ((ARR).cap + ((ARR).cap >> 2))));
+  CDBC_ARR_RESERVE((ARR), ((ARR).cap + ((ARR).cap >> 2) + 1));
 
 #define CDBC_ARR_RESIZE(ARR, NEW_SIZE)                                         \
   CDBC_ARR_RESERVE(ARR, NEW_SIZE);                                             \
@@ -644,7 +642,159 @@ struct cdbc_network {
   struct cdbc_signal_multiplexer_value_array sig_mux_vals;
 };
 
-struct cdbc_callbacks;
+/**
+ * @enum cdbc_event_kind
+ * @brief Discriminates the payload carried by a struct cdbc_event.
+ *
+ * Every grammar production the parser recognizes is reported through a
+ * single dispatch callback (struct cdbc_callbacks.on_event) as one of
+ * these event kinds, rather than through a dedicated function pointer
+ * per production. Events come in two flavors:
+ *
+ *  - "enter" events (marked below) start a new child node. The value
+ *    returned from on_event() for an enter event becomes the @p ctx
+ *    passed to that child's own events (its scalar leaf events and/or
+ *    its own nested enter events). Returning NULL from an enter event
+ *    is safe: children are then reported with a NULL ctx, which a
+ *    callback that doesn't care about that subtree can simply ignore.
+ *  - leaf events carry a fully-formed value and never have children;
+ *    their return value is ignored by the parser.
+ */
+enum cdbc_event_kind {
+  cdbc_event_init,                 /**< ctx=network. No payload. */
+  cdbc_event_version,              /**< ctx=network. payload.string */
+  cdbc_event_ns,                   /**< ctx=network. payload.new_symbol */
+  cdbc_event_bs,                   /**< ctx=network. payload.bit_timing */
+  cdbc_event_bu,                   /**< ctx=network, repeated. payload.string */
+  cdbc_event_val_table,            /**< enter; ctx=network. payload.string (name) */
+  cdbc_event_val_table_value_encoding_description, /**< repeated leaf; ctx=val_table. payload.value_encoding_description */
+  cdbc_event_bo,                   /**< enter; ctx=network. payload.bo */
+  cdbc_event_sg,                   /**< enter; ctx=bo. payload.sg */
+  cdbc_event_receiver,             /**< repeated leaf; ctx=sg. payload.string */
+  cdbc_event_bo_tx_bu,             /**< enter; ctx=network. payload.message_id */
+  cdbc_event_transmitter,          /**< repeated leaf; ctx=bo_tx_bu. payload.string */
+  cdbc_event_ev,                   /**< enter; ctx=network. payload.ev */
+  cdbc_event_access_node,          /**< repeated leaf; ctx=ev. payload.string */
+  cdbc_event_envvar_data,          /**< leaf; ctx=network. payload.envvar_data */
+  cdbc_event_sgtype,               /**< leaf; ctx=network. payload.sgtype */
+  cdbc_event_cm,                   /**< leaf; ctx=network. payload.cm */
+  cdbc_event_ba_def,               /**< enter; ctx=network. payload.ba_def */
+  cdbc_event_value_type_variant_int,    /**< leaf; ctx=ba_def. payload.int_range */
+  cdbc_event_value_type_variant_hex,    /**< leaf; ctx=ba_def. payload.int_range */
+  cdbc_event_value_type_variant_float,  /**< leaf; ctx=ba_def. payload.float_range */
+  cdbc_event_value_type_variant_string, /**< leaf; ctx=ba_def. No payload. */
+  cdbc_event_value_type_variant_enum,   /**< enter; ctx=ba_def. No payload. */
+  cdbc_event_value_type_enum_value,     /**< repeated leaf; ctx=enum. payload.string */
+  cdbc_event_attribute_default,    /**< leaf; ctx=network. payload.attribute_default (BA_DEF_DEF_/BA_DEF_DEF_REL_) */
+  cdbc_event_ba,                   /**< leaf; ctx=network. payload.ba */
+  cdbc_event_val,                  /**< enter; ctx=network. payload.val */
+  cdbc_event_val_value_encoding_description, /**< repeated leaf; ctx=val. payload.value_encoding_description */
+  cdbc_event_sig_group,            /**< enter; ctx=network. payload.sig_group */
+  cdbc_event_signal_name,          /**< repeated leaf; ctx=sig_group. payload.string */
+  cdbc_event_sig_valtype,          /**< leaf; ctx=network. payload.sig_valtype */
+  cdbc_event_sg_mul_val,           /**< enter; ctx=network. payload.sg_mul_val */
+  cdbc_event_range,                /**< repeated leaf; ctx=sg_mul_val. payload.range */
+};
+
+/**
+ * @brief A single parse event, tagged by @ref cdbc_event_kind.
+ *
+ * Only the union member matching @p kind (as documented on the
+ * corresponding enum value) is valid to read.
+ */
+struct cdbc_event {
+  enum cdbc_event_kind kind;
+  union {
+    struct cdbc_string string;    /**< version/bu/receiver/transmitter/
+                                        access_node/signal_name/val_table
+                                        name/enum value */
+    enum cdbc_new_symbol new_symbol;
+    struct cdbc_bit_timing bit_timing;
+    struct cdbc_value_encoding_description value_encoding_description;
+    struct {
+      uint32_t id;
+      struct cdbc_string name;
+      uint8_t message_size;
+      struct cdbc_string transmitter;
+    } bo;
+    struct {
+      struct cdbc_string name;
+      char mux_indicator;
+      uint64_t mux_switch_value;
+      uint64_t start_bit;
+      uint64_t bit_size;
+      enum cdbc_byte_order byte_order;
+      enum cdbc_value_type value_type;
+      double factor;
+      double offset;
+      double minimum;
+      double maximum;
+      struct cdbc_string unit;
+    } sg;
+    uint32_t message_id;
+    struct {
+      struct cdbc_string name;
+      enum cdbc_env_var_type type;
+      double minimum;
+      double maximum;
+      struct cdbc_string unit;
+      double init_val;
+      uint32_t id;
+      enum cdbc_env_var_access_type access_type;
+    } ev;
+    struct cdbc_environment_variable_data envvar_data;
+    struct cdbc_sgtype sgtype;
+    struct cdbc_comment cm;
+    struct {
+      enum cdbc_object_type object_type;
+      struct cdbc_string name;
+    } ba_def;
+    struct {
+      int64_t minimum;
+      int64_t maximum;
+    } int_range;
+    struct {
+      double minimum;
+      double maximum;
+    } float_range;
+    struct cdbc_attribute_default attribute_default;
+    struct cdbc_attribute_ent ba;
+    struct {
+      enum cdbc_value_description_kind kind;
+      union {
+        struct {
+          uint32_t id;
+          struct cdbc_string name;
+        } signal;
+        struct {
+          struct cdbc_string name;
+        } env_var;
+      };
+    } val;
+    struct {
+      uint32_t id;
+      struct cdbc_string name;
+      uint64_t reps;
+    } sig_group;
+    struct cdbc_sig_valtype sig_valtype;
+    struct {
+      uint32_t id;
+      struct cdbc_string sig_name;
+      struct cdbc_string switch_name;
+    } sg_mul_val;
+    struct cdbc_range range;
+  };
+};
+
+/**
+ * @brief The parser's entire callback surface: one dispatch function.
+ *
+ * @see cdbc_event_kind for the full list of events on_event() receives
+ * and how to interpret each one's payload and return value.
+ */
+struct cdbc_callbacks {
+  void *(*on_event)(void *ctx, const struct cdbc_event *ev);
+};
 
 /**
  * @brief Parses DBC data from a memory buffer.
@@ -665,179 +815,34 @@ int cdbc_dbc_from_memory(const char *str, void *data,
 void cdbc_dbc_free(struct cdbc_network *net);
 
 /**
+ * @brief Populates a callback table that builds a struct cdbc_network AST.
+ *
+ * Pass the returned callbacks together with a zero-initialized
+ * struct cdbc_network as the @p data argument to cdbc_dbc_from_memory()
+ * to parse a DBC file straight into an in-memory tree, without having to
+ * write any callbacks by hand.
+ *
+ * @param cbs Pointer to the callback table to populate.
+ */
+void cdbc_init_default_ast_callbacks(struct cdbc_callbacks *cbs);
+
+/**
+ * @brief Deep-compares two parsed networks for structural equality.
+ *
+ * @param lhs First network to compare.
+ * @param rhs Second network to compare.
+ * @return int Non-zero if the two networks are structurally equal.
+ */
+int cdbc_cmp_network(const struct cdbc_network *lhs,
+                     const struct cdbc_network *rhs);
+
+/**
  * @brief Returns an error message corresponding to a given error code.
  *
  * @param code Error code.
  * @return const char* Pointer to a null-terminated error message string.
  */
 const char *cdbc_tokstr(int code);
-
-struct cdbc_callbacks {
-  struct {
-    void (*init)(void *network_ctx);
-    void *(*get_version_ctx)(void *network_ctx);
-    void *(*get_ns_ctx)(void *network_ctx);
-    void *(*get_bs_ctx)(void *network_ctx);
-    void *(*get_bu_ctx)(void *network_ctx);
-    void *(*new_val_table_ctx)(void *network_ctx);
-    void *(*new_bo_ctx)(void *network_ctx);
-    void *(*new_bo_tx_bu_ctx)(void *network_ctx);
-    void *(*new_ev_ctx)(void *network_ctx);
-    void *(*new_envvar_data_ctx)(void *network_ctx);
-    void *(*new_sgtype_ctx)(void *network_ctx);
-    void *(*new_cm_ctx)(void *network_ctx);
-    void *(*new_ba_def_ctx)(void *network_ctx);
-    void *(*new_ba_def_def_rel_ctx)(void *network_ctx);
-    void *(*new_ba_ctx)(void *network_ctx);
-    void *(*new_val_ctx)(void *network_ctx);
-    void *(*new_sig_group_ctx)(void *network_ctx);
-    void *(*new_sig_valtype_ctx)(void *network_ctx);
-    void *(*new_sg_mul_val_ctx)(void *network_ctx);
-  } network;
-  struct {
-    void (*cb)(void *signal_name_ctx, const struct cdbc_string *str);
-  } signal_name;
-  struct {
-    void (*cb)(void *access_node_ctx, const struct cdbc_string *str);
-  } access_node;
-  struct {
-    void (*cb)(void *receiver_ctx, const struct cdbc_string *str);
-  } receiver;
-  struct {
-    void (*cb)(void *transmitter_ctx, const struct cdbc_string *str);
-  } transmitter;
-  struct {
-    void (*cb)(void *version_ctx, const struct cdbc_string *version);
-  } version;
-  struct {
-    void (*cb)(void *bu_ctx, const struct cdbc_string *node);
-  } bu;
-  struct {
-    void *(*new_value_encoding_description_ctx)(void *val_table_ctx);
-    void (*cb)(void *val_table_ctx, struct cdbc_string name);
-  } val_table;
-  struct {
-    void *(*new_sg_ctx)(void *bo_ctx);
-    void (*cb)(void *bo_ctx, uint32_t id, struct cdbc_string name, uint8_t size,
-               struct cdbc_string node);
-  } bo;
-  struct {
-    void *(*new_receiver_ctx)(void *sg_ctx);
-    void (*cb)(void *sg_ctx, struct cdbc_string name, char mux_indicator,
-               uint64_t mux_switch_value, uint64_t start_bit, uint64_t bit_size,
-               enum cdbc_byte_order byte_order, enum cdbc_value_type value_type,
-               double factor, double offset, double minimum, double maximum,
-               struct cdbc_string unit);
-  } sg;
-  struct {
-    void *(*new_transmitter_ctx)(void *bo_tx_bu_ctx);
-    void (*cb)(void *bo_tx_bu_ctx, uint32_t message_id);
-  } bo_tx_bu;
-  struct {
-    void *(*new_access_node_ctx)(void *ev_ctx);
-    void (*cb)(void *ev_ctx, struct cdbc_string name,
-               enum cdbc_env_var_type type, double minimum, double maximum,
-               struct cdbc_string unit, double init_val);
-  } ev;
-  struct {
-    void *(*new_value_type_variant_ctx)(void *ba_def_ctx);
-    void (*cb)(void *ba_def_ctx, enum cdbc_object_type object_type,
-               struct cdbc_string name);
-  } ba_def;
-  struct {
-    void (*init)(void *value_type_variant_ctx);
-    void (*cb_int)(void *value_type_variant_ctx, int64_t minimum,
-                   int64_t maximum);
-    void (*cb_hex)(void *value_type_variant_ctx, int64_t minimum,
-                   int64_t maximum);
-    void (*cb_float)(void *value_type_variant_ctx, double minimum,
-                     double maximum);
-    void (*cb_string)(void *value_type_variant_ctx);
-    void (*cb_enum)(void *value_type_variant_ctx, struct cdbc_string enum_);
-    void *(*new_enum_ctx)(void *value_type_variant_ctx);
-  } value_type_variant;
-  struct {
-    void *(*new_attribute_value_ctx)(void *ba_def_def_rel_ctx);
-    void (*cb)(void *ba_def_def_rel_ctx, struct cdbc_string name);
-  } ba_def_def_rel;
-  struct {
-    void *(*new_network_attribute_value_ctx)(void *ba_ctx);
-    void *(*new_node_attribute_value_ctx)(void *ba_ctx);
-    void *(*new_message_attribute_value_ctx)(void *ba_ctx);
-    void *(*new_signal_attribute_value)(void *ba_ctx);
-    void *(*new_env_var_attribute_value)(void *ba_ctx);
-    void (*cb_network)(void *ba_network_ctx, struct cdbc_string name);
-    void (*cb_node)(void *ba_node_ctx, struct cdbc_string name,
-                    struct cdbc_string node_name);
-    void (*cb_message)(void *ba_message_ctx, struct cdbc_string name,
-                       uint32_t id);
-    void (*cb_signal)(void *ba_signal_ctx, struct cdbc_string name, uint32_t id,
-                      struct cdbc_string signal_name);
-    void (*cb_env_var)(void *ba_env_var_ctx, struct cdbc_string name,
-                       struct cdbc_string env_var_name);
-  } ba;
-  struct {
-    void *(*new_value_encoding_description_ctx)(void *val_ctx);
-    void (*cb_signal)(void *val_signal_ctx, uint32_t id,
-                      struct cdbc_string name);
-    void (*cb_env_var)(void *val_env_var_ctx, struct cdbc_string name);
-  } val;
-  struct {
-    void *(*new_signal_name_ctx)(void *sig_group_ctx);
-    void (*cb)(void *sig_group_ctx, uint32_t id, struct cdbc_string name,
-               uint64_t reps);
-  } sig_group;
-  struct {
-    void *(*new_range_ctx)(void *sg_mul_val_ctx);
-    void (*cb)(void *sg_mul_val_ctx, uint32_t id, struct cdbc_string sig_name,
-               struct cdbc_string switch_name);
-  } sg_mul_val;
-  struct {
-    void (*cb)(void *ns_ctx, enum cdbc_new_symbol ns);
-  } ns;
-  struct {
-    void (*cb)(void *bs_ctx, int valid, size_t baudrate, size_t btr1,
-               size_t btr2);
-  } bs;
-  struct {
-    void (*cb)(void *value_encoding_description_ctx, uint64_t value,
-               struct cdbc_string desc);
-  } value_encoding_description;
-  struct {
-    void (*cb)(void *envvar_data_ctxx, struct cdbc_string name, uint64_t size);
-  } envvar_data;
-  struct {
-    void (*cb)(void *sgtype_ctx, struct cdbc_string name, uint64_t bit_size,
-               enum cdbc_byte_order byte_order, enum cdbc_value_type value_type,
-               double factor, double offset, double minimum, double maximum,
-               double default_value, struct cdbc_string unit,
-               struct cdbc_string table_name);
-  } sgtype;
-  struct {
-    void (*init)(void *cm_ctx);
-    void (*cb_network)(void *cm_ctx, struct cdbc_string comment);
-    void (*cb_node)(void *cm_ctx, struct cdbc_string name,
-                    struct cdbc_string comment);
-    void (*cb_message)(void *cm_ctx, uint32_t id, struct cdbc_string comment);
-    void (*cb_signal)(void *cm_ctx, uint32_t id, struct cdbc_string name,
-                      struct cdbc_string comment);
-    void (*cb_env_var)(void *cm_ctx, struct cdbc_string name,
-                       struct cdbc_string comment);
-  } cm;
-  struct {
-    void (*init)(void *attribute_value_ctx);
-    void (*cb_int)(void *attribute_value_ctx, int64_t value);
-    void (*cb_float)(void *attribute_value_ctx, double value);
-    void (*cb_string)(void *attribute_value_ctx, struct cdbc_string value);
-  } attribute_value;
-  struct {
-    void (*cb)(void *sig_valtype_ctx, uint32_t id, struct cdbc_string sig_name,
-               uint64_t value);
-  } sig_valtype;
-  struct {
-    void (*cb)(void *range_ctx, uint32_t from, uint32_t to);
-  } range;
-};
 
 #ifdef __cplusplus
 }
