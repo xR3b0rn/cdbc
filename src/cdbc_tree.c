@@ -60,6 +60,7 @@ static void *on_event(void *ctx, const struct cdbc_event *ev) {
     struct cdbc_signal sig = {.name = ev->sg.name,
                               .mux_indicator = ev->sg.mux_indicator,
                               .mux_switch_value = ev->sg.mux_switch_value,
+                              .is_multiplexor = ev->sg.is_multiplexor,
                               .start_bit = ev->sg.start_bit,
                               .bit_size = ev->sg.bit_size,
                               .byte_order = ev->sg.byte_order,

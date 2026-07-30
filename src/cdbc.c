@@ -1108,6 +1108,7 @@ static int ParseSG_(struct parse_ctx *ctx, void *bo_ctx) {
   struct cdbc_string name;
   char mux_indicator = '\0';
   uint64_t mux_switch_value = 0;
+  bool is_multiplexor = false;
   uint64_t start_bit, bit_size;
   enum cdbc_byte_order byte_order;
   enum cdbc_value_type value_type;
@@ -1119,9 +1120,17 @@ static int ParseSG_(struct parse_ctx *ctx, void *bo_ctx) {
     if (len == 1 && *CurTokBeg(ctx) == 'M') {
       mux_indicator = 'M';
     } else if (*CurTokBeg(ctx) == 'm' && len > 1) {
+      const char *digits = CurTokBeg(ctx) + 1;
       char *end = NULL;
       mux_indicator = 'm';
-      mux_switch_value = strtoull(CurTokBeg(ctx) + 1, &end, 10);
+      mux_switch_value = strtoull(digits, &end, 10);
+      if (end == digits) {
+        return -CurTokType(ctx);
+      }
+      if (end == CurTokEnd(ctx) - 1 && *end == 'M') {
+        is_multiplexor = true;
+        end++;
+      }
       if (CurTokEnd(ctx) != end) {
         return -CurTokType(ctx);
       }
@@ -1153,6 +1162,7 @@ static int ParseSG_(struct parse_ctx *ctx, void *bo_ctx) {
                       .sg = {.name = name,
                              .mux_indicator = mux_indicator,
                              .mux_switch_value = mux_switch_value,
+                             .is_multiplexor = is_multiplexor,
                              .start_bit = start_bit,
                              .bit_size = bit_size,
                              .byte_order = byte_order,

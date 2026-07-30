@@ -18,8 +18,6 @@ namespace {
 //  - BA_DEF_REL_/BA_DEF_DEF_REL_ with a BU_BO_REL_ etc. subject: relation
 //    attribute definitions between two objects (e.g. node<->message). cdbc's
 //    grammar has no production for this DBC extension.
-//  - "m2M"-style signal muxing: a signal that is itself multiplexed and also
-//    a multiplexor for further signals (cascaded/extended multiplexing).
 //  - INT-typed BA_DEF_ bounds written in scientific notation outside the
 //    int64_t range (e.g. "-9.22337203685478E+018"); cdbc's INT variant
 //    stores bounds as int64_t.
@@ -31,8 +29,6 @@ const std::set<std::string> &KnownUnsupported() {
       "foobar.dbc",
       "issue_784.dbc",
       "issue_168.DBC",
-      "issue_184_extended_mux_cascaded.dbc",
-      "multiplex_2.dbc",
       "big_numbers.dbc",
   };
   return files;

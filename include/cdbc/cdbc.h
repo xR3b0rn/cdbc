@@ -12,6 +12,7 @@
 extern "C" {
 #endif
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -234,6 +235,12 @@ struct cdbc_signal {
   struct cdbc_string name;         /**< Name of the signal. */
   char mux_indicator;              /**< Multiplexer indicator flag. */
   uint64_t mux_switch_value;       /**< Multiplexer switch value. */
+  bool is_multiplexor;             /**< True if, in addition to being
+                                         multiplexed (mux_indicator == 'm'),
+                                         this signal is itself a multiplexor
+                                         switch for further signals (the
+                                         "m<N>M" extended/cascaded
+                                         multiplexing form). */
   uint64_t start_bit;              /**< Start bit position of the signal. */
   uint64_t bit_size;               /**< Bit size of the signal. */
   enum cdbc_byte_order byte_order; /**< Byte order of the signal. */
@@ -721,6 +728,7 @@ struct cdbc_event {
       struct cdbc_string name;
       char mux_indicator;
       uint64_t mux_switch_value;
+      bool is_multiplexor;
       uint64_t start_bit;
       uint64_t bit_size;
       enum cdbc_byte_order byte_order;

@@ -59,6 +59,7 @@ static int cdbc_cmp_sig(const struct cdbc_signal *lhs,
   return cdbc_cmp_string(&lhs->name, &rhs->name) &&
          lhs->mux_indicator == rhs->mux_indicator &&
          lhs->mux_switch_value == rhs->mux_switch_value &&
+         lhs->is_multiplexor == rhs->is_multiplexor &&
          lhs->start_bit == rhs->start_bit && lhs->bit_size == rhs->bit_size &&
          lhs->byte_order == rhs->byte_order &&
          lhs->value_type == rhs->value_type && lhs->factor == rhs->factor &&

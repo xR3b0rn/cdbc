@@ -48,11 +48,36 @@ TEST_F(BO_SG_, MsgMultipleSignals) {
   EXPECT_EQ(sv(CDBC_ARR_GET(sig0->receivers, 1)), "b");
   EXPECT_EQ(sv(CDBC_ARR_GET(sig0->receivers, 2)), "c");
   EXPECT_EQ(sv(CDBC_ARR_GET(sig0->receivers, 3)), "d");
+  EXPECT_EQ(sig0->is_multiplexor, false);
   EXPECT_EQ(sig1->mux_indicator, 'M');
+  EXPECT_EQ(sig1->is_multiplexor, false);
   EXPECT_EQ(sig1->value_type, cdbc_Unsigned);
   EXPECT_EQ(sig2->mux_indicator, 'm');
   EXPECT_EQ(sig2->mux_switch_value, 4);
+  EXPECT_EQ(sig2->is_multiplexor, false);
   EXPECT_EQ(sig2->byte_order, cdbc_BigEndian);
+}
+
+TEST_F(BO_SG_, ExtendedMultiplexorSignal) {
+  const char *dbc = "VERSION \"\"\nNS_:\nBS_:\nBU_:\n"
+                    "BO_ 1234 asdf : 8 trans\n"
+                    " SG_ sw M : 0|8@1+ (1,0) [0|0] \"\" rx"
+                    " SG_ sig m2M : 8|8@1+ (1,0) [0|0] \"\" rx"
+                    " SG_ nested m0 : 16|8@1+ (1,0) [0|0] \"\" rx";
+  EXPECT_EQ(FromMemory(dbc), cdbc_OK);
+  EXPECT_EQ(net.msgs.size, 1);
+  EXPECT_EQ(CDBC_ARR_GET(net.msgs, 0).sigs.size, 3);
+  cdbc_signal *sw = &CDBC_ARR_GET(CDBC_ARR_GET(net.msgs, 0).sigs, 0);
+  cdbc_signal *sig = &CDBC_ARR_GET(CDBC_ARR_GET(net.msgs, 0).sigs, 1);
+  cdbc_signal *nested = &CDBC_ARR_GET(CDBC_ARR_GET(net.msgs, 0).sigs, 2);
+  EXPECT_EQ(sw->mux_indicator, 'M');
+  EXPECT_EQ(sw->is_multiplexor, false);
+  EXPECT_EQ(sig->mux_indicator, 'm');
+  EXPECT_EQ(sig->mux_switch_value, 2);
+  EXPECT_EQ(sig->is_multiplexor, true);
+  EXPECT_EQ(nested->mux_indicator, 'm');
+  EXPECT_EQ(nested->mux_switch_value, 0);
+  EXPECT_EQ(nested->is_multiplexor, false);
 }
 
 TEST_F(BO_SG_, MultipleMsgsNoSignals) {
