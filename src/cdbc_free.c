@@ -30,6 +30,11 @@ free_attribute_definition(struct cdbc_attribute_definition *attr_def) {
   free_value_type_variant(&attr_def->value_type);
 }
 
+static void free_attribute_relation_definition(
+    struct cdbc_attribute_relation_definition *attr_def) {
+  free_value_type_variant(&attr_def->value_type);
+}
+
 static void free_value_description(struct cdbc_value_description *val_desc) {
   switch (val_desc->kind) {
   case cdbc_value_description_kind_signal:
@@ -84,6 +89,14 @@ void cdbc_dbc_free(struct cdbc_network *net) {
 
   CDBC_ARR_FREE(net->attr_defaults);
   CDBC_ARR_FREE(net->attr_ents);
+
+  for (size_t i = 0; i < net->attr_relation_definitions.size; i++) {
+    free_attribute_relation_definition(
+        &CDBC_ARR_GET(net->attr_relation_definitions, i));
+  }
+  CDBC_ARR_FREE(net->attr_relation_definitions);
+
+  CDBC_ARR_FREE(net->attr_relation_ents);
 
   for (size_t i = 0; i < net->val_descs.size; i++) {
     free_value_description(&CDBC_ARR_GET(net->val_descs, i));

@@ -127,43 +127,51 @@ static void *on_event(void *ctx, const struct cdbc_event *ev) {
     struct cdbc_attribute_definition def = {.object_type = ev->ba_def.object_type,
                                             .name = ev->ba_def.name};
     CDBC_ARR_PUSH(net->attr_definitions, def);
-    return &CDBC_ARR_LAST(net->attr_definitions);
+    return &CDBC_ARR_LAST(net->attr_definitions).value_type;
+  }
+  case cdbc_event_ba_def_rel: {
+    struct cdbc_network *net = ctx;
+    struct cdbc_attribute_relation_definition def = {
+        .relation_kind = ev->ba_def_rel.relation_kind,
+        .name = ev->ba_def_rel.name};
+    CDBC_ARR_PUSH(net->attr_relation_definitions, def);
+    return &CDBC_ARR_LAST(net->attr_relation_definitions).value_type;
   }
   case cdbc_event_value_type_variant_int: {
-    struct cdbc_attribute_definition *def = ctx;
-    def->value_type = (struct cdbc_value_type_variant){
+    struct cdbc_value_type_variant *vtv = ctx;
+    *vtv = (struct cdbc_value_type_variant){
         .kind = cdbc_value_type_variant_kind_int,
         .Int = {.minimum = ev->int_range.minimum,
                 .maximum = ev->int_range.maximum}};
     return NULL;
   }
   case cdbc_event_value_type_variant_hex: {
-    struct cdbc_attribute_definition *def = ctx;
-    def->value_type = (struct cdbc_value_type_variant){
+    struct cdbc_value_type_variant *vtv = ctx;
+    *vtv = (struct cdbc_value_type_variant){
         .kind = cdbc_value_type_variant_kind_hex,
         .Hex = {.minimum = ev->int_range.minimum,
                 .maximum = ev->int_range.maximum}};
     return NULL;
   }
   case cdbc_event_value_type_variant_float: {
-    struct cdbc_attribute_definition *def = ctx;
-    def->value_type = (struct cdbc_value_type_variant){
+    struct cdbc_value_type_variant *vtv = ctx;
+    *vtv = (struct cdbc_value_type_variant){
         .kind = cdbc_value_type_variant_kind_float,
         .Float = {.minimum = ev->float_range.minimum,
                   .maximum = ev->float_range.maximum}};
     return NULL;
   }
   case cdbc_event_value_type_variant_string: {
-    struct cdbc_attribute_definition *def = ctx;
-    def->value_type = (struct cdbc_value_type_variant){
+    struct cdbc_value_type_variant *vtv = ctx;
+    *vtv = (struct cdbc_value_type_variant){
         .kind = cdbc_value_type_variant_kind_string};
     return NULL;
   }
   case cdbc_event_value_type_variant_enum: {
-    struct cdbc_attribute_definition *def = ctx;
-    def->value_type = (struct cdbc_value_type_variant){
+    struct cdbc_value_type_variant *vtv = ctx;
+    *vtv = (struct cdbc_value_type_variant){
         .kind = cdbc_value_type_variant_kind_enum};
-    return &def->value_type;
+    return vtv;
   }
   case cdbc_event_value_type_enum_value: {
     struct cdbc_value_type_variant *vtv = ctx;
@@ -179,6 +187,11 @@ static void *on_event(void *ctx, const struct cdbc_event *ev) {
   case cdbc_event_ba: {
     struct cdbc_network *net = ctx;
     CDBC_ARR_PUSH(net->attr_ents, ev->ba);
+    return NULL;
+  }
+  case cdbc_event_ba_rel: {
+    struct cdbc_network *net = ctx;
+    CDBC_ARR_PUSH(net->attr_relation_ents, ev->ba_rel);
     return NULL;
   }
   case cdbc_event_val: {

@@ -246,6 +246,37 @@ static int cdbc_cmp_attr_ent(const struct cdbc_attribute_ent *lhs,
   return 0;
 }
 
+static int cdbc_cmp_attr_relation_definition(
+    const struct cdbc_attribute_relation_definition *lhs,
+    const struct cdbc_attribute_relation_definition *rhs) {
+  return lhs->relation_kind == rhs->relation_kind &&
+         cdbc_cmp_string(&lhs->name, &rhs->name) &&
+         cdbc_cmp_value_type_variant(&lhs->value_type, &rhs->value_type);
+}
+
+static int
+cdbc_cmp_attr_relation_ent(const struct cdbc_attribute_relation_ent *lhs,
+                           const struct cdbc_attribute_relation_ent *rhs) {
+  if (!cdbc_cmp_string(&lhs->name, &rhs->name) ||
+      lhs->relation_kind != rhs->relation_kind ||
+      !cdbc_cmp_string(&lhs->node_name, &rhs->node_name)) {
+    return 0;
+  }
+  switch (lhs->relation_kind) {
+  case cdbc_attribute_relation_kind_BU_SG_REL_:
+    return lhs->sg.msg_id == rhs->sg.msg_id &&
+           cdbc_cmp_string(&lhs->sg.sig_name, &rhs->sg.sig_name) &&
+           cdbc_cmp_attribute_value_variant(&lhs->sg.value, &rhs->sg.value);
+  case cdbc_attribute_relation_kind_BU_BO_REL_:
+    return lhs->bo.msg_id == rhs->bo.msg_id &&
+           cdbc_cmp_attribute_value_variant(&lhs->bo.value, &rhs->bo.value);
+  case cdbc_attribute_relation_kind_BU_EV_REL_:
+    return cdbc_cmp_string(&lhs->ev.name, &rhs->ev.name) &&
+           cdbc_cmp_attribute_value_variant(&lhs->ev.value, &rhs->ev.value);
+  }
+  return 0;
+}
+
 static int cdbc_cmp_val_desc(const struct cdbc_value_description *lhs,
                              const struct cdbc_value_description *rhs) {
   if (lhs->kind != rhs->kind) {
@@ -407,6 +438,29 @@ int cdbc_cmp_network(const struct cdbc_network *lhs,
   for (size_t i = 0; i < lhs->attr_ents.size; i++) {
     if (!cdbc_cmp_attr_ent(&CDBC_ARR_GET(lhs->attr_ents, i),
                           &CDBC_ARR_GET(rhs->attr_ents, i))) {
+      return 0;
+    }
+  }
+
+  if (lhs->attr_relation_definitions.size !=
+      rhs->attr_relation_definitions.size) {
+    return 0;
+  }
+  for (size_t i = 0; i < lhs->attr_relation_definitions.size; i++) {
+    if (!cdbc_cmp_attr_relation_definition(
+            &CDBC_ARR_GET(lhs->attr_relation_definitions, i),
+            &CDBC_ARR_GET(rhs->attr_relation_definitions, i))) {
+      return 0;
+    }
+  }
+
+  if (lhs->attr_relation_ents.size != rhs->attr_relation_ents.size) {
+    return 0;
+  }
+  for (size_t i = 0; i < lhs->attr_relation_ents.size; i++) {
+    if (!cdbc_cmp_attr_relation_ent(
+            &CDBC_ARR_GET(lhs->attr_relation_ents, i),
+            &CDBC_ARR_GET(rhs->attr_relation_ents, i))) {
       return 0;
     }
   }

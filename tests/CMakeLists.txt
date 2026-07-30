@@ -26,6 +26,7 @@ add_executable(${PROJECT_NAME}_tests
   test_CM_.cpp
   test_BA_DEF_.cpp
   test_BA_DEF_DEF_.cpp
+  test_BA_DEF_REL_.cpp
   test_BA_.cpp
   test_VAL_.cpp
   test_SIG_GROUP_.cpp

@@ -538,6 +538,60 @@ struct cdbc_attribute_ent {
 CDBC_DEF_ARR(cdbc_attribute_ent);
 
 /**
+ * @brief Enumeration of relation kinds for attributes defined between two
+ * objects (BA_DEF_REL_/BA_REL_), e.g. a node<->message relation.
+ */
+enum cdbc_attribute_relation_kind {
+  cdbc_attribute_relation_kind_BU_SG_REL_, /**< Node<->signal relation. */
+  cdbc_attribute_relation_kind_BU_BO_REL_, /**< Node<->message relation. */
+  cdbc_attribute_relation_kind_BU_EV_REL_, /**< Node<->env var relation. */
+};
+
+/**
+ * @brief Structure representing a relation attribute definition
+ * (BA_DEF_REL_).
+ */
+struct cdbc_attribute_relation_definition {
+  enum cdbc_attribute_relation_kind
+      relation_kind;               /**< Kind of relation the attribute applies to. */
+  struct cdbc_string name;         /**< Name of the attribute. */
+  struct cdbc_value_type_variant
+      value_type; /**< Attribute value type information. */
+};
+
+CDBC_DEF_ARR(cdbc_attribute_relation_definition);
+
+/**
+ * @brief Structure representing a relation attribute value (BA_REL_): an
+ * attribute assigned to a pair of objects, e.g. a specific node and message.
+ */
+struct cdbc_attribute_relation_ent {
+  struct cdbc_string name; /**< Name of the attribute. */
+  enum cdbc_attribute_relation_kind relation_kind; /**< Kind of relation. */
+  struct cdbc_string node_name; /**< Node endpoint of the relation. */
+  union {
+    struct {
+      uint32_t msg_id;             /**< Message ID for the signal. */
+      struct cdbc_string sig_name; /**< Signal name. */
+      struct cdbc_attribute_value_variant
+          value; /**< Value for the node<->signal relation. */
+    } sg;
+    struct {
+      uint32_t msg_id; /**< Message ID. */
+      struct cdbc_attribute_value_variant
+          value; /**< Value for the node<->message relation. */
+    } bo;
+    struct {
+      struct cdbc_string name; /**< Environment variable name. */
+      struct cdbc_attribute_value_variant
+          value; /**< Value for the node<->env var relation. */
+    } ev;
+  };
+};
+
+CDBC_DEF_ARR(cdbc_attribute_relation_ent);
+
+/**
  * @brief Enumeration of value description types.
  */
 enum cdbc_value_description_kind {
@@ -643,6 +697,8 @@ struct cdbc_network {
   struct cdbc_attribute_definition_array attr_definitions;
   struct cdbc_attribute_default_array attr_defaults;
   struct cdbc_attribute_ent_array attr_ents;
+  struct cdbc_attribute_relation_definition_array attr_relation_definitions;
+  struct cdbc_attribute_relation_ent_array attr_relation_ents;
   struct cdbc_value_description_array val_descs;
   struct cdbc_sig_group_array sig_groups;
   struct cdbc_sig_valtype_array sig_valtypes;
@@ -694,6 +750,8 @@ enum cdbc_event_kind {
   cdbc_event_value_type_enum_value,     /**< repeated leaf; ctx=enum. payload.string */
   cdbc_event_attribute_default,    /**< leaf; ctx=network. payload.attribute_default (BA_DEF_DEF_/BA_DEF_DEF_REL_) */
   cdbc_event_ba,                   /**< leaf; ctx=network. payload.ba */
+  cdbc_event_ba_def_rel,           /**< enter; ctx=network. payload.ba_def_rel. Shares the value_type_variant_* events above (ctx=ba_def_rel) with cdbc_event_ba_def. */
+  cdbc_event_ba_rel,               /**< leaf; ctx=network. payload.ba_rel */
   cdbc_event_val,                  /**< enter; ctx=network. payload.val */
   cdbc_event_val_value_encoding_description, /**< repeated leaf; ctx=val. payload.value_encoding_description */
   cdbc_event_sig_group,            /**< enter; ctx=network. payload.sig_group */
@@ -767,6 +825,11 @@ struct cdbc_event {
     } float_range;
     struct cdbc_attribute_default attribute_default;
     struct cdbc_attribute_ent ba;
+    struct {
+      enum cdbc_attribute_relation_kind relation_kind;
+      struct cdbc_string name;
+    } ba_def_rel;
+    struct cdbc_attribute_relation_ent ba_rel;
     struct {
       enum cdbc_value_description_kind kind;
       union {

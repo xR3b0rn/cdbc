@@ -1421,6 +1421,45 @@ static int ParseBA_DEF_(struct parse_ctx *ctx, void *network_ctx) {
   return cdbc_OK;
 }
 
+#define EXPECT_RELATION_KIND(CTX, DST)                                        \
+  switch (CurTokType(CTX)) {                                                  \
+  case cdbc_BU_SG_REL_:                                                       \
+    DST = cdbc_attribute_relation_kind_BU_SG_REL_;                           \
+    ConsumeTok(CTX);                                                          \
+    break;                                                                    \
+  case cdbc_BU_BO_REL_:                                                       \
+    DST = cdbc_attribute_relation_kind_BU_BO_REL_;                           \
+    ConsumeTok(CTX);                                                          \
+    break;                                                                    \
+  case cdbc_BU_EV_REL_:                                                       \
+    DST = cdbc_attribute_relation_kind_BU_EV_REL_;                           \
+    ConsumeTok(CTX);                                                          \
+    break;                                                                    \
+  default:                                                                    \
+    return -CurTokType(CTX);                                                  \
+  }
+
+static int ParseBA_DEF_REL_(struct parse_ctx *ctx, void *network_ctx) {
+  enum cdbc_attribute_relation_kind relation_kind;
+  struct cdbc_string name;
+  EXPECT(ctx, cdbc_BA_DEF_REL_);
+  EXPECT_RELATION_KIND(ctx, relation_kind);
+  EXPECT_QUOTED_STRING(ctx, name);
+  void *ba_def_rel_ctx =
+      EMIT(ctx, network_ctx, .kind = cdbc_event_ba_def_rel,
+           .ba_def_rel = {.relation_kind = relation_kind, .name = name});
+  EXPECT_PARSE(ParseValueTypeVariant, ctx, ba_def_rel_ctx);
+  EXPECT(ctx, cdbc_SEMICOLON);
+  return cdbc_OK;
+}
+
+static int ParseBA_DEF_OrREL_(struct parse_ctx *ctx, void *network_ctx) {
+  if (CurTokType(ctx) == cdbc_BA_DEF_REL_) {
+    return ParseBA_DEF_REL_(ctx, network_ctx);
+  }
+  return ParseBA_DEF_(ctx, network_ctx);
+}
+
 static int ParseAttributeValue(struct parse_ctx *ctx,
                                struct cdbc_attribute_value_variant *value) {
   int64_t i64;
@@ -1527,6 +1566,61 @@ static int ParseBA_(struct parse_ctx *ctx, void *network_ctx) {
     return -CurTokType(ctx);
   }
   return cdbc_OK;
+}
+
+static int ParseBA_REL_(struct parse_ctx *ctx, void *network_ctx) {
+  EXPECT(ctx, cdbc_BA_REL_);
+  struct cdbc_string name, node_name, sig_name, ev_name;
+  enum cdbc_attribute_relation_kind relation_kind;
+  uint32_t msg_id;
+  struct cdbc_attribute_value_variant value;
+  struct cdbc_attribute_relation_ent rel;
+  EXPECT_QUOTED_STRING(ctx, name);
+  EXPECT_RELATION_KIND(ctx, relation_kind);
+  EXPECT_IDENT(ctx, node_name);
+  switch (relation_kind) {
+  case cdbc_attribute_relation_kind_BU_SG_REL_:
+    EXPECT(ctx, cdbc_SG_);
+    EXPECT_UINT32(ctx, msg_id);
+    EXPECT_IDENT(ctx, sig_name);
+    EXPECT_PARSE(ParseAttributeValue, ctx, &value);
+    rel = (struct cdbc_attribute_relation_ent){
+        .name = name,
+        .relation_kind = relation_kind,
+        .node_name = node_name,
+        .sg = {.msg_id = msg_id, .sig_name = sig_name, .value = value}};
+    break;
+  case cdbc_attribute_relation_kind_BU_BO_REL_:
+    EXPECT_UINT32(ctx, msg_id);
+    EXPECT_PARSE(ParseAttributeValue, ctx, &value);
+    rel = (struct cdbc_attribute_relation_ent){
+        .name = name,
+        .relation_kind = relation_kind,
+        .node_name = node_name,
+        .bo = {.msg_id = msg_id, .value = value}};
+    break;
+  case cdbc_attribute_relation_kind_BU_EV_REL_:
+    EXPECT_IDENT(ctx, ev_name);
+    EXPECT_PARSE(ParseAttributeValue, ctx, &value);
+    rel = (struct cdbc_attribute_relation_ent){
+        .name = name,
+        .relation_kind = relation_kind,
+        .node_name = node_name,
+        .ev = {.name = ev_name, .value = value}};
+    break;
+  default:
+    return -CurTokType(ctx);
+  }
+  EMIT(ctx, network_ctx, .kind = cdbc_event_ba_rel, .ba_rel = rel);
+  EXPECT(ctx, cdbc_SEMICOLON);
+  return cdbc_OK;
+}
+
+static int ParseBA_OrREL_(struct parse_ctx *ctx, void *network_ctx) {
+  if (CurTokType(ctx) == cdbc_BA_REL_) {
+    return ParseBA_REL_(ctx, network_ctx);
+  }
+  return ParseBA_(ctx, network_ctx);
 }
 
 static int ParseVAL_(struct parse_ctx *ctx, void *network_ctx) {
@@ -1653,6 +1747,32 @@ static int InitInput(struct parse_ctx *ctx, const char *str) {
     EXPECT_PARSE(PARSE_FUNC, CTX, DATA);                                      \
   }
 
+// BA_DEF_/BA_DEF_REL_, BA_DEF_DEF_/BA_DEF_DEF_REL_, and BA_/BA_REL_ are not
+// always grouped by kind in real-world files -- some emitters interleave a
+// relation statement between two regular ones (e.g. BA_DEF_REL_ appearing
+// after a BA_DEF_DEF_ that logically belongs to an earlier group). Dispatch
+// on whichever of the six tokens is next rather than assuming block order.
+static int ParseAttributeSection(struct parse_ctx *ctx, void *network_ctx) {
+  switch (CurTokType(ctx)) {
+  case cdbc_BA_DEF_:
+  case cdbc_BA_DEF_REL_:
+    return ParseBA_DEF_OrREL_(ctx, network_ctx);
+  case cdbc_BA_DEF_DEF_:
+  case cdbc_BA_DEF_DEF_REL_:
+    return ParseBA_DEF_DEF_REL_(ctx, network_ctx);
+  case cdbc_BA_:
+  case cdbc_BA_REL_:
+    return ParseBA_OrREL_(ctx, network_ctx);
+  default:
+    return -CurTokType(ctx);
+  }
+}
+
+static inline int IsAttributeSectionTok(enum cdbc_token_type t) {
+  return t == cdbc_BA_DEF_ || t == cdbc_BA_DEF_REL_ || t == cdbc_BA_DEF_DEF_ ||
+         t == cdbc_BA_DEF_DEF_REL_ || t == cdbc_BA_ || t == cdbc_BA_REL_;
+}
+
 static int ParseNetwork(struct parse_ctx *ctx, void *network_ctx) {
   if (CurTokType(ctx) == cdbc_VERSION) {
     EXPECT_PARSE(ParseVersion, ctx, network_ctx);
@@ -1674,12 +1794,11 @@ static int ParseNetwork(struct parse_ctx *ctx, void *network_ctx) {
   NONE_OR_MANY(ParseENVVAR_DATA_, ctx, network_ctx, cdbc_ENVVAR_DATA_);
   NONE_OR_MANY(ParseSGTYPE_, ctx, network_ctx, cdbc_SGTYPE_);
   NONE_OR_MANY(ParseCM_, ctx, network_ctx, cdbc_CM_);
-  NONE_OR_MANY(ParseBA_DEF_, ctx, network_ctx, cdbc_BA_DEF_);
 
-  NONE_OR_MANY2(ParseBA_DEF_DEF_REL_, ctx, network_ctx, cdbc_BA_DEF_DEF_REL_,
-                cdbc_BA_DEF_DEF_);
+  while (IsAttributeSectionTok(CurTokType(ctx))) {
+    EXPECT_PARSE(ParseAttributeSection, ctx, network_ctx);
+  }
 
-  NONE_OR_MANY(ParseBA_, ctx, network_ctx, cdbc_BA_);
   NONE_OR_MANY(ParseVAL_, ctx, network_ctx, cdbc_VAL_);
   NONE_OR_MANY(ParseSIG_GROUP_, ctx, network_ctx, cdbc_SIG_GROUP_);
   NONE_OR_MANY(ParseSIG_VALTYPE_, ctx, network_ctx, cdbc_SIG_VALTYPE_);
